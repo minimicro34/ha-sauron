@@ -19,7 +19,9 @@ Release validation metrics are generated from the actual GitHub Actions run by t
 - Include verified JavaScript test counts alongside Python tests and coverage in signed release notes.
 - Add Ruff formatting and Mypy checks to shared validation.
 - Extend regression tests for persistent monthly cache error handling.
-- No changes to runtime integration or card behavior.
+- Extend Recorder retry and startup-grace regression coverage.
+- Add explicit type annotations and reject invalid Home Assistant time zones during historical service preflight.
+- No intended changes to normal polling, consumption calculations or card behavior.
 
 ## [1.0.6](https://github.com/minimicro34/ha-sauron/compare/v1.0.5...v1.0.6) - 2026-11-28
 
