@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -526,7 +527,8 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             index = min(self._estimated_index_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)
             intervals.append(timedelta(minutes=_ESTIMATED_INDEX_RETRY_MINUTES[index]))
         if self._recorder_retry_at is not None:
-            intervals.append(max(timedelta(seconds=1), self._recorder_retry_at - datetime.now(UTC)))
+            remaining = (self._recorder_retry_at - datetime.now(UTC)).total_seconds()
+            intervals.append(timedelta(seconds=max(1, math.ceil(remaining))))
         self.update_interval = min(intervals)
 
     def _recorder_transient_failure(self, err: SauronTransientError) -> None:
