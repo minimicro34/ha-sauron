@@ -55,6 +55,7 @@ It retrieves the consumption data exposed by the SAUR customer API and provides 
 - **Historical reconstruction** — daily entries from each required month are accumulated after the physical reading date.
 - **Transient-server retry** — monthly HTTP 500 responses are retried once after 2 seconds; persistent failures preserve the previous estimate and back off at 2, 5 and then 10 minutes.
 - **Startup logging grace period** — for the first 5 minutes after coordinator initialization, transient monthly API errors are logged at `DEBUG` instead of `WARNING`; retries remain active and recovery is reported at `INFO`. Persistent estimated-index failures after the grace period generate a warning.
+- **Recorder history retry** — transient historical fetch failures use an independent 2/5/10-minute backoff, with a five-minute startup logging grace period, one warning per outage, debug retries and an informational recovery message. Existing historical statistics remain intact while retrieval is postponed.
 - **Last-value preservation** — a temporary historical-month failure keeps the last valid estimated index instead of replacing it with an incomplete value.
 - **Re-authentication flow** — credentials can be updated without removing the integration.
 - **Repair Issues** — Home Assistant warns when the latest published daily consumption becomes stale.
