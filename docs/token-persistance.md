@@ -1,21 +1,38 @@
 # Token persistence and expiry-aware refresh — SAURon
 
-> **Implementation status (October 2026): IMPLEMENTED — historical design reference (originally Plan A v2).**
->
-> This document preserves the original Plan A v2 design and reviewer discussion. The token-persistence and expiry-aware refresh mechanisms are already implemented in SAURon's current code; the instructions below are **not pending work** and some pseudocode no longer matches the final implementation.
->
-> **Current behavior verified in source:**
-> - `TokenCache` stores the bearer token, expiry, client ID and default section ID; it is persisted in the Home Assistant config entry and restored when still valid.
-> - The client refreshes tokens before their expected expiry (300-second margin), with an `asyncio.Lock` to prevent concurrent refreshes. When `expires_in` is absent or invalid, the fallback TTL is 3600 seconds.
-> - A 401/403 from a data endpoint triggers authentication and one retry. **Unlike the original §3.3 proposal**, a second rejection after successful authentication is treated as **transient**, not as proof of invalid credentials. This avoids unnecessary reauthentication prompts.
-> - Network failures and HTTP 5xx errors are classified as transient. The config-entry update listener ignores token-cache-only writes to prevent reload loops.
-> - The client logs authentication response keys and `expires_in` at DEBUG level, without logging the bearer token.
->
-> **Source of truth:** `custom_components/sauron/api/client.py`, `custom_components/sauron/__init__.py`, `custom_components/sauron/const.py`, and the automated tests. Operational behavior should be read from those files, not copied from the original implementation snippets below.
->
-> **Validation:** The v0.7.0 beta5 local check reported 254 passing Python tests, 5 passing JavaScript tests and 93.81% Python coverage. This is automated-test evidence, not a claim that every production authentication edge case has been observed.
+## Current implementation
+
+Implemented in SAURon. This section describes the implementation reviewed against v1.0.7; the original Plan A v2 design is retained below for historical context only.
+
+- `TokenCache` stores the bearer token, absolute expiry, client ID and default section ID. The cache is persisted in the Home Assistant config entry under `_token_cache` and restored when valid and outside the refresh margin.
+- The client checks expiry before requests, using a 300-second refresh margin. Missing or non-convertible top-level `expires_in` values fall back to 3600 seconds.
+- `_ensure_token()` uses a double-checked `asyncio.Lock` to avoid concurrent expiry-driven authentication. Forced authentication after a data-endpoint 401/403 in `_get()` does not use this lock.
+- A data-endpoint 401/403 triggers authentication and one retry. If authentication succeeds but the endpoint rejects the fresh token, the client retains that token and raises `SauronTransientError`, rather than requesting reauthentication.
+- The authentication endpoint itself returning 401/403, or an authentication response without an access token, raises `SauronAuthError`. GET network failures and HTTP 5xx responses raise `SauronTransientError`; API errors during forced authentication are also converted to transient errors.
+- Token-cache-only config-entry writes do not trigger reloads: the update listener compares an options snapshot.
+- Authentication response keys and `expires_in` are logged at DEBUG level, without logging the bearer token. Persisted tokens and credentials must be treated as sensitive.
+
+### Source of truth
+
+- [API client](../custom_components/sauron/api/client.py)
+- [Config-entry lifecycle](../custom_components/sauron/__init__.py)
+- [Constants](../custom_components/sauron/const.py)
+- [Coordinator](../custom_components/sauron/coordinator.py)
+- [Automated tests](../tests/)
+- [Quality configuration](../pyproject.toml)
+
+### Validation
+
+The current quality configuration enables strict Mypy and a minimum Python coverage of 90%. Validation metrics are automatically generated from GitHub Actions and included in each [signed release](https://github.com/minimicro34/ha-sauron/releases). Automated tests do not establish that every production authentication edge case has been observed.
 
 ---
+
+## Historical design archive — original Plan A v2
+
+The following material preserves the original design and reviewer feedback. It is not a pending implementation plan or current operational reference. Historical snippets, test names, line numbers, coverage targets, assumptions and proposed exception mappings are intentionally retained unchanged. Where they differ, the current implementation and tests take precedence.
+
+<details>
+<summary>Original design and reviewer sign-off</summary>
 
 > **Status:** v2 — integrates reviewer feedback (RC‑1…RC‑4 + nice‑to‑haves).
 > **Goal:** stop Home Assistant from regularly asking the user to re-enter login / password.
@@ -463,3 +480,5 @@ Each commit is independently green — facilitates `git bisect` if a regression 
 | nice‑1 | `TokenCache` public + exported | `api/client.py`, `api/__init__.py` | ✅ §3.1 |
 | nice‑2 | Coverage source widened | `pyproject.toml` | ✅ §3.8 |
 | (new) | Telemetry probe mandatory (A1 Low) | `client.py:async_authenticate` | ✅ §0 |
+
+</details>
