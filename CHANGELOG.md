@@ -17,6 +17,8 @@ Release validation metrics are generated from the actual GitHub Actions run by t
 
 - Include JavaScript card tests in the shared `make check` validation used locally and in GitHub Actions.
 - Include verified JavaScript test counts alongside Python tests and coverage in signed release notes.
+- Add Ruff formatting and Mypy checks to shared validation.
+- Extend regression tests for persistent monthly cache error handling.
 - No changes to runtime integration or card behavior.
 
 ## [1.0.6](https://github.com/minimicro34/ha-sauron/compare/v1.0.5...v1.0.6) - 2026-11-28
