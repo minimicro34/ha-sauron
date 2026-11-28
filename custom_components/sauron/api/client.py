@@ -219,7 +219,9 @@ class SauronApiClient:
         self, section_id: str, year: int, month: int, day: int
     ) -> dict[str, Any]:
         path = _CONSUMPTIONS_WEEKLY_ENDPOINT.format(section_id=section_id)
-        return cast("dict[str, Any]", await self._get(path, params={"year": year, "month": month, "day": day}))
+        return cast(
+            "dict[str, Any]", await self._get(path, params={"year": year, "month": month, "day": day})
+        )
 
     async def async_get_monthly(self, section_id: str, year: int, month: int) -> dict[str, Any]:
         path = _CONSUMPTIONS_MONTHLY_ENDPOINT.format(section_id=section_id)
