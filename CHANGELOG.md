@@ -11,6 +11,18 @@ Release validation metrics are generated from the actual GitHub Actions run by t
 
 ## [Unreleased]
 
+## [1.0.6](https://github.com/minimicro34/ha-sauron/compare/v1.0.5...v1.0.6) - 2026-11-28
+
+### Improved
+
+- Add independent Recorder history retry backoff at 2, 5 and 10 minutes for transient API failures, coordinated with estimated-index polling.
+- Apply a five-minute startup logging grace period, one warning per outage, debug retries and an informational recovery message.
+- Preserve existing historical statistics and ledger while historical retrieval is postponed.
+
+### Added
+
+- Regression coverage for Recorder retry progression, warning suppression and recovery.
+
 ## [1.0.5](https://github.com/minimicro34/ha-sauron/compare/v1.0.4...v1.0.5) - 2026-11-20
 
 ### Added
