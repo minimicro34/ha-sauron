@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import aiohttp
 
@@ -198,7 +198,7 @@ class SauronApiClient:
 
     async def async_get_website_areas(self, client_id: str) -> dict[str, Any]:
         path = _WEBSITE_AREAS_ENDPOINT.format(client_id=client_id)
-        return await self._get(path)
+        return cast("dict[str, Any]", await self._get(path))
 
     async def async_get_delivery_points(self, section_id: str) -> dict[str, Any]:
         path = _DELIVERY_POINTS_ENDPOINT.format(section_id=section_id)
@@ -209,22 +209,22 @@ class SauronApiClient:
 
     async def async_get_meter_last_index(self, section_id: str) -> dict[str, Any]:
         path = _METER_INDEXES_ENDPOINT.format(section_id=section_id)
-        return await self._get(path)
+        return cast("dict[str, Any]", await self._get(path))
 
     async def async_get_consumptions(self, section_id: str) -> dict[str, Any]:
         path = _CONSUMPTIONS_ENDPOINT.format(section_id=section_id)
-        return await self._get(path)
+        return cast("dict[str, Any]", await self._get(path))
 
     async def async_get_weekly(
         self, section_id: str, year: int, month: int, day: int
     ) -> dict[str, Any]:
         path = _CONSUMPTIONS_WEEKLY_ENDPOINT.format(section_id=section_id)
-        return await self._get(path, params={"year": year, "month": month, "day": day})
+        return cast("dict[str, Any]", await self._get(path, params={"year": year, "month": month, "day": day}))
 
     async def async_get_monthly(self, section_id: str, year: int, month: int) -> dict[str, Any]:
         path = _CONSUMPTIONS_MONTHLY_ENDPOINT.format(section_id=section_id)
-        return await self._get(path, params={"year": year, "month": month})
+        return cast("dict[str, Any]", await self._get(path, params={"year": year, "month": month}))
 
     async def async_get_yearly(self, section_id: str, year: int) -> dict[str, Any]:
         path = _CONSUMPTIONS_YEARLY_ENDPOINT.format(section_id=section_id)
-        return await self._get(path, params={"year": year})
+        return cast("dict[str, Any]", await self._get(path, params={"year": year}))
