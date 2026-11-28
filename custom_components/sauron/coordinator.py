@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -32,6 +32,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    from homeassistant.components.recorder.models.statistics import StatisticData
     from homeassistant.helpers.storage import Store
 
 _LOGGER = logging.getLogger(__name__)
@@ -436,6 +437,8 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             from homeassistant.util import dt as dt_util
 
             zone = await dt_util.async_get_time_zone(self.hass.config.time_zone)
+            if zone is None:
+                raise ValueError("Invalid Home Assistant time zone")
             rows = build_ledger_statistics(ledger, zone)
             if not rows:
                 return
@@ -459,7 +462,7 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     "has_sum": True,
                     "mean_type": StatisticMeanType.NONE,
                 },
-                rows,
+                cast("list[StatisticData]", rows),
             )
             if ledger != existing:
                 self.hass.config_entries.async_update_entry(
