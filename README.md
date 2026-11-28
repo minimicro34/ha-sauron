@@ -307,11 +307,11 @@ The project includes a `Makefile` so the Python quality checks can be run locall
 
 ```bash
 python -m pip install --upgrade pip
-python -m pip install -e . pytest pytest-asyncio pytest-cov ruff
+python -m pip install -e . -r requirements-dev.txt
 make check
 ```
 
-Useful individual targets include `make fix` (Ruff formatting and safe automatic lint fixes), `make format`, `make format-check`, `make lint`, `make test`, and `make clean`. Hassfest and HACS validation continue to run in GitHub Actions.
+Useful individual targets include `make fix` (Ruff formatting and safe automatic lint fixes), `make format`, `make format-check`, `make lint`, `make typecheck`, `make test`, and `make clean`. Hassfest and HACS validation continue to run in GitHub Actions.
 
 ---
 
