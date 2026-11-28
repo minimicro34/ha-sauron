@@ -542,17 +542,17 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             level = logging.WARNING
         _LOGGER.log(
             level,
-            "SAUR Recorder history fetch postponed (attempt %d): %s. Retrying in %d minutes",
-            self._recorder_failures, err, minutes,
+            "SAUR Recorder history %s: %s. Retrying in %d minutes",
+            "temporarily unavailable" if level == logging.WARNING else "still unavailable",
+            err,
+            minutes,
         )
 
     def _recorder_recovered(self) -> None:
         """Report successful historical retrieval and clear its retry state."""
         if self._recorder_failures:
             _LOGGER.info(
-                "SAUR Recorder history fetch recovered after %d failed attempt%s",
-                self._recorder_failures,
-                "" if self._recorder_failures == 1 else "s",
+                "SAUR Recorder history recovered; historical data is updating normally again",
             )
         self._recorder_failures = 0
         self._recorder_warning_emitted = False
