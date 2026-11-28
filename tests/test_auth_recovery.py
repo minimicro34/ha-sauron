@@ -39,9 +39,7 @@ async def test_invalid_credentials_during_refresh_still_require_reauth() -> None
     client._auth_lock = asyncio.Lock()
     client._ensure_token = AsyncMock(return_value="expired")
     client._do_get = AsyncMock(return_value=(401, None))
-    client.async_authenticate = AsyncMock(
-        side_effect=SauronAuthError("Invalid SAUR credentials")
-    )
+    client.async_authenticate = AsyncMock(side_effect=SauronAuthError("Invalid SAUR credentials"))
 
     with pytest.raises(SauronAuthError, match="Invalid SAUR credentials"):
         await client._get("/deli/section_subscription/123/consumptions/monthly")
@@ -61,6 +59,4 @@ async def test_refresh_recovers_when_fresh_token_accepted() -> None:
     client.async_authenticate = AsyncMock(side_effect=authenticate)
     client._do_get = AsyncMock(side_effect=[(401, None), (200, {"ok": True})])
 
-    assert await client._get("/deli/section_subscription/123/consumptions/monthly") == {
-        "ok": True
-    }
+    assert await client._get("/deli/section_subscription/123/consumptions/monthly") == {"ok": True}
