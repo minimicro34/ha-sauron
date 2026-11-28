@@ -21,6 +21,10 @@ SAURon is a custom Home Assistant integration for customers of the **SAUR** wate
 
 It retrieves the consumption data exposed by the SAUR customer API and provides native Home Assistant sensors. Because SAUR's physical meter index may only be refreshed when an official reading is performed, SAURon also reconstructs an estimated cumulative index from the latest physical reading and the daily consumption data published afterwards.
 
+## Development validation
+
+Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 installed. This runs compilation, Ruff, Python tests with coverage and the JavaScript card tests. Run `make test-js` to validate the card separately.
+
 ## Features
 
 - **6 primary sensor entities** per meter subscription:
