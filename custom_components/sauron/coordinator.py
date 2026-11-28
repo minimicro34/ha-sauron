@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -54,6 +55,9 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         self._client = client
         self._normal_update_interval = normal_interval
         self._estimated_index_failures = 0
+        self._recorder_failures = 0
+        self._recorder_warning_emitted = False
+        self._recorder_retry_at: datetime | None = None
         self._startup_grace_until = datetime.now(UTC) + _STARTUP_GRACE_PERIOD
         self._estimated_index_warning_emitted = False
         self._monthly_index_payloads: list[dict[str, Any]] | None = None
@@ -355,6 +359,9 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         self._monthly_index_payloads = None
         if not self.hass.is_running:
             return
+        if self._recorder_retry_at is not None and datetime.now(UTC) < self._recorder_retry_at:
+            self._sync_retry_interval()
+            return
         ledger = self.config_entry.data.get("_dated_statistics_daily_ledger")
         if ledger is None and "_dated_statistics_anchor" in self.config_entry.data:
             return
@@ -373,13 +380,17 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                 payloads.append(
                     await self._async_monthly_cached(subscription_id, year, month)
                 )
-        except (SauronAuthError, SauronTransientError, SauronNoDataError, ValueError) as err:
+        except SauronTransientError as err:
+            self._recorder_transient_failure(err)
+            return
+        except (SauronAuthError, SauronNoDataError, ValueError) as err:
             _LOGGER.warning("SAUR Recorder history fetch postponed: %s", err)
             return
         except Exception as err:
             _LOGGER.warning("SAUR Recorder history unavailable: %s", err)
             return
         self._monthly_index_payloads = payloads
+        self._recorder_recovered()
 
     async def _publish_dated_statistics(self, reading_date: date, through_date: date) -> None:
         """Queue backdated Recorder rows, without touching existing index entities."""
@@ -470,7 +481,7 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1,
         )
         retry_minutes = _ESTIMATED_INDEX_RETRY_MINUTES[retry_index]
-        self.update_interval = timedelta(minutes=retry_minutes)
+        self._sync_retry_interval()
         previous = self._previous_estimated_index()
         if datetime.now(UTC) < self._startup_grace_until:
             _LOGGER.debug(
@@ -507,7 +518,48 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             )
             self._estimated_index_failures = 0
             self._estimated_index_warning_emitted = False
-        self.update_interval = self._normal_update_interval
+        self._sync_retry_interval()
+
+    def _sync_retry_interval(self) -> None:
+        """Keep the coordinator scheduled while either data path needs a retry."""
+        intervals = [self._normal_update_interval]
+        if self._estimated_index_failures:
+            index = min(self._estimated_index_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)
+            intervals.append(timedelta(minutes=_ESTIMATED_INDEX_RETRY_MINUTES[index]))
+        if self._recorder_retry_at is not None:
+            remaining = (self._recorder_retry_at - datetime.now(UTC)).total_seconds()
+            intervals.append(timedelta(seconds=max(1, math.ceil(remaining))))
+        self.update_interval = min(intervals)
+
+    def _recorder_transient_failure(self, err: SauronTransientError) -> None:
+        """Retry historical data without repeating warnings during an outage."""
+        self._recorder_failures += 1
+        index = min(self._recorder_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)
+        minutes = _ESTIMATED_INDEX_RETRY_MINUTES[index]
+        self._recorder_retry_at = datetime.now(UTC) + timedelta(minutes=minutes)
+        self._sync_retry_interval()
+        level = logging.DEBUG
+        if datetime.now(UTC) >= self._startup_grace_until and not self._recorder_warning_emitted:
+            self._recorder_warning_emitted = True
+            level = logging.WARNING
+        _LOGGER.log(
+            level,
+            "SAUR Recorder history %s: %s. Retrying in %d minutes",
+            "temporarily unavailable" if level == logging.WARNING else "still unavailable",
+            err,
+            minutes,
+        )
+
+    def _recorder_recovered(self) -> None:
+        """Report successful historical retrieval and clear its retry state."""
+        if self._recorder_failures:
+            _LOGGER.info(
+                "SAUR Recorder history recovered; historical data is updating normally again",
+            )
+        self._recorder_failures = 0
+        self._recorder_warning_emitted = False
+        self._recorder_retry_at = None
+        self._sync_retry_interval()
 
 
 def _parse_last_index(
