@@ -21,18 +21,18 @@ from custom_components.sauron.const import (
 async def test_reauth_updates_credentials_and_schedules_reload() -> None:
     """Exercise the real reauth method without importing the HA ConfigFlow stub."""
     source = (
-        Path(__file__).resolve().parents[1]
-        / "custom_components/sauron/config_flow.py"
+        Path(__file__).resolve().parents[1] / "custom_components/sauron/config_flow.py"
     ).read_text(encoding="utf-8")
     module = ast.parse(source)
     flow_class = next(
-        node for node in module.body
+        node
+        for node in module.body
         if isinstance(node, ast.ClassDef) and node.name == "SauronConfigFlow"
     )
     method = next(
-        node for node in flow_class.body
-        if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "async_step_reauth_confirm"
+        node
+        for node in flow_class.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "async_step_reauth_confirm"
     )
     # Compile the actual method body in isolation: the lightweight Home Assistant
     # stub models ConfigFlow as object and cannot accept domain= during import.
