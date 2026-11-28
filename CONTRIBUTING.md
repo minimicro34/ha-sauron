@@ -17,11 +17,10 @@ cd ha-sauron
 python3 -m venv .venv-sauron
 source .venv-sauron/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-python -m pip install -e .
+python -m pip install -e . -r requirements-dev.txt
 ```
 
-The project CI currently runs on Python 3.14. Use an isolated virtual environment for local tests so a globally installed Home Assistant does not interfere with Recorder mocks. The editable install supplies runtime dependencies (including Voluptuous), while `requirements-dev.txt` lists development tools and direct test imports.
+The project CI currently runs on Python 3.14 and Node.js 24. Install both before running the full validation. Use an isolated virtual environment for local tests so a globally installed Home Assistant does not interfere with Recorder mocks. The editable install supplies runtime dependencies (including Voluptuous), while `requirements-dev.txt` lists development tools and direct test imports.
 
 ---
 
@@ -49,11 +48,13 @@ Run the complete local validation before committing:
 make check
 ```
 
-`make check` runs the same Python quality checks used by the GitHub Actions workflow:
+`make check` runs the same Python and JavaScript quality checks used by the GitHub Actions workflow:
 
 - Python bytecode compilation
-- Ruff lint
-- pytest with coverage
+- Ruff formatting and lint
+- Mypy strict type checking
+- pytest with coverage (minimum 90%)
+- JavaScript card regression tests
 
 Additional Makefile targets are available:
 
@@ -63,7 +64,9 @@ make format
 make format-check
 make fix
 make lint
+make typecheck
 make test
+make test-js
 make clean
 ```
 
@@ -71,10 +74,10 @@ The bundled Lovelace card also has JavaScript syntax and regression checks:
 
 ```bash
 node --check custom_components/sauron/www/sauron-card.js
-node --test tests/js/sauron-card.test.cjs
+make test-js
 ```
 
-Run these checks when changing the card or its visual editor. They complement `make check`, which covers Python quality and tests.
+Run these checks when changing the card or its visual editor. The JavaScript regression tests are already included in `make check`; the syntax check can also be run separately.
 
 Hassfest and HACS validation remain part of GitHub Actions.
 
@@ -193,7 +196,8 @@ https://developers.home-assistant.io/
 
 Contributions should:
 
-- pass `make check`;
+- pass `make check`, including strict Mypy checks;
+- use explicit types and narrowly scoped, justified compatibility exceptions rather than blanket suppressions;
 - keep global test coverage at or above **90%**;
 - include tests when appropriate;
 - keep translations synchronized;
