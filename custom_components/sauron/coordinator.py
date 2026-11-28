@@ -95,9 +95,8 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                             year_str, month_str = month_key.split("-")
                             year, month = int(year_str), int(month_str)
                             date(year, month, 1)
-                            if (
-                                isinstance(payload, dict)
-                                and isinstance(payload.get("consumptions"), list)
+                            if isinstance(payload, dict) and isinstance(
+                                payload.get("consumptions"), list
                             ):
                                 key = (saved["subscription_id"], year, month)
                                 self._monthly_cache[key] = payload
@@ -129,14 +128,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                 store = getattr(self, "_monthly_cache_store", None)
                 if store is not None:
                     try:
-                        await store.async_save({
-                            "subscription_id": subscription_id,
-                            "months": {
-                                f"{y:04d}-{m:02d}": value
-                                for (sub, y, m), value in self._monthly_cache.items()
-                                if sub == subscription_id
-                            },
-                        })
+                        await store.async_save(
+                            {
+                                "subscription_id": subscription_id,
+                                "months": {
+                                    f"{y:04d}-{m:02d}": value
+                                    for (sub, y, m), value in self._monthly_cache.items()
+                                    if sub == subscription_id
+                                },
+                            }
+                        )
                     except (OSError, ValueError, TypeError) as err:
                         _LOGGER.warning("SAUR monthly cache could not be saved: %s", err)
             return payload
@@ -302,13 +303,12 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     )
                 _LOGGER.debug(
                     "SAUR monthly data %04d-%02d returned HTTP 500; retrying once",
-                    year, month,
+                    year,
+                    month,
                 )
                 await asyncio.sleep(2)
                 try:
-                    payload = await self._async_monthly_cached(
-                        subscription_id, year, month
-                    )
+                    payload = await self._async_monthly_cached(subscription_id, year, month)
                 except SauronAuthError as retry_err:
                     raise ConfigEntryAuthFailed from retry_err
                 except SauronTransientError as retry_err:
@@ -319,12 +319,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     _LOGGER.warning(
                         "Could not build estimated water index for %s: monthly data "
                         "%04d-%02d retry failed: %s",
-                        subscription_id, year, month, retry_err,
+                        subscription_id,
+                        year,
+                        month,
+                        retry_err,
                     )
                     return self._previous_estimated_index()
                 _LOGGER.info(
                     "SAUR monthly data %04d-%02d recovered after HTTP 500 retry",
-                    year, month,
+                    year,
+                    month,
                 )
             except Exception as err:
                 _LOGGER.warning(
@@ -370,16 +374,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                 max(
                     min(date.fromisoformat(day) for day in ledger),
                     max(date.fromisoformat(day) for day in ledger) - timedelta(days=35),
-                ) - timedelta(days=1)
-                if ledger else reading_date
+                )
+                - timedelta(days=1)
+                if ledger
+                else reading_date
             )
             if start >= through_date:
                 return
             payloads = []
             for year, month in _iter_months(start, through_date):
-                payloads.append(
-                    await self._async_monthly_cached(subscription_id, year, month)
-                )
+                payloads.append(await self._async_monthly_cached(subscription_id, year, month))
         except SauronTransientError as err:
             self._recorder_transient_failure(err)
             return
@@ -487,22 +491,34 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             _LOGGER.debug(
                 "SAUR monthly data %04d-%02d temporarily unavailable for %s "
                 "(startup grace period, attempt %d): %s. Retrying in %d minutes",
-                year, month, subscription_id, self._estimated_index_failures,
-                err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                self._estimated_index_failures,
+                err,
+                retry_minutes,
             )
         elif not self._estimated_index_warning_emitted:
             self._estimated_index_warning_emitted = True
             _LOGGER.warning(
                 "SAUR monthly data %04d-%02d temporarily unavailable for %s: %s. "
                 "Keeping previous estimated index; retrying in %d minutes",
-                year, month, subscription_id, err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                err,
+                retry_minutes,
             )
         else:
             _LOGGER.debug(
                 "SAUR monthly data %04d-%02d still unavailable for %s (attempt %d): %s. "
                 "Retrying in %d minutes",
-                year, month, subscription_id, self._estimated_index_failures,
-                err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                self._estimated_index_failures,
+                err,
+                retry_minutes,
             )
         return previous
 
