@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -30,6 +30,9 @@ from .const import (
     OPT_SCAN_INTERVAL_H,
     OPT_STALE_DATA_THRESHOLD_H,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.storage import Store
 
 _LOGGER = logging.getLogger(__name__)
 _ESTIMATED_INDEX_RETRY_MINUTES = (2, 5, 10)
@@ -62,7 +65,7 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         self._estimated_index_warning_emitted = False
         self._monthly_index_payloads: list[dict[str, Any]] | None = None
         self._monthly_cache: dict[tuple[str, int, int], dict[str, Any]] = {}
-        self._monthly_cache_store = None
+        self._monthly_cache_store: Store[dict[str, Any]] | None = None
         self._stale_threshold_h = entry.options.get(
             OPT_STALE_DATA_THRESHOLD_H, DEFAULT_STALE_DATA_THRESHOLD_H
         )
@@ -79,11 +82,12 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         # The cache is independent from the Recorder daily ledger.
         from homeassistant.helpers.storage import Store
 
-        self._monthly_cache_store = Store(
+        store: Store[dict[str, Any]] = Store(
             self.hass, 1, f"{DOMAIN}_monthly_cache_{self.config_entry.entry_id}"
         )
+        self._monthly_cache_store = store
         try:
-            saved = await self._monthly_cache_store.async_load()
+            saved = await store.async_load()
             if (
                 isinstance(saved, dict)
                 and saved.get("subscription_id") == self.config_entry.data[CONF_SUBSCRIPTION_ID]
