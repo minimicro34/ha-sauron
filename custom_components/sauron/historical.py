@@ -140,10 +140,11 @@ async def fetch_historical_preview(
                 if attempt == 2:
                     _LOGGER.warning(
                         "SAUR historical fetch failed after 3 attempts for %04d-%02d",
-                        year, month,
+                        year,
+                        month,
                     )
                     raise
-                await asyncio.sleep(2 ** attempt)
+                await asyncio.sleep(2**attempt)
     return preview_monthly_payloads(payloads, start, end, existing)
 
 
@@ -163,14 +164,16 @@ def summarize_historical_coverage(
             for offset in range((last - first).days + 1)
         ]
         returned = sum(day in preview.values for day in days)
-        months.append({
-            "month": f"{year:04d}-{month:02d}",
-            "expected_days": len(days),
-            "returned_days": returned,
-            "missing_days": len(days) - returned,
-            "ledger_overlap_days": sum(day in ledger and day in preview.values for day in days),
-            "ledger_conflicts": sum(day in preview.conflicts_with_ledger for day in days),
-        })
+        months.append(
+            {
+                "month": f"{year:04d}-{month:02d}",
+                "expected_days": len(days),
+                "returned_days": returned,
+                "missing_days": len(days) - returned,
+                "ledger_overlap_days": sum(day in ledger and day in preview.values for day in days),
+                "ledger_conflicts": sum(day in preview.conflicts_with_ledger for day in days),
+            }
+        )
     overlaps = sorted(set(preview.values).intersection(ledger))
     return {
         "start": preview.start.isoformat(),
@@ -252,8 +255,7 @@ def plan_historical_backfill(
     if not isclose(cumulative, total_history, rel_tol=0, abs_tol=0.000001):
         raise ValueError("Historical cumulative sum does not match history total")
     rebased_existing = [
-        {**row, "sum": round(float(row["sum"]) + total_history, 6)}
-        for row in expected
+        {**row, "sum": round(float(row["sum"]) + total_history, 6)} for row in expected
     ]
     return {
         "historical_days": len(historical_rows),
@@ -294,21 +296,14 @@ def plan_positive_baseline_repair(
         raise ValueError("Invalid Recorder rows for baseline repair")
     if any(left["start"] >= right["start"] for left, right in pairwise(combined)):
         raise ValueError("Recorder rows are not strictly chronological")
-    if not isclose(
-        float(historical_rows[-1]["sum"]), 0.0, rel_tol=0, abs_tol=0.000001
-    ):
+    if not isclose(float(historical_rows[-1]["sum"]), 0.0, rel_tol=0, abs_tol=0.000001):
         raise ValueError("Historical sum does not join the original zero baseline")
 
     # The first imported row already includes the first day's consumption.
-    offset = round(
-        float(historical_rows[0]["state"]) - float(historical_rows[0]["sum"]), 6
-    )
+    offset = round(float(historical_rows[0]["state"]) - float(historical_rows[0]["sum"]), 6)
     if offset <= 0:
         raise ValueError("No negative historical baseline requiring repair")
-    rebased = [
-        {**row, "sum": round(float(row["sum"]) + offset, 6)}
-        for row in combined
-    ]
+    rebased = [{**row, "sum": round(float(row["sum"]) + offset, 6)} for row in combined]
     if any(
         not isclose(
             float(right["sum"]) - float(left["sum"]),
@@ -320,16 +315,18 @@ def plan_positive_baseline_repair(
     ):
         raise ValueError("Recorder cumulative deltas do not match daily states")
     if not isclose(
-        float(rebased[0]["sum"]), float(rebased[0]["state"]),
-        rel_tol=0, abs_tol=0.000001,
+        float(rebased[0]["sum"]),
+        float(rebased[0]["state"]),
+        rel_tol=0,
+        abs_tol=0.000001,
     ):
         raise ValueError("Rebased first sum does not match first-day consumption")
     return {
         "read_only": True,
         "recorder_write_completed": False,
         "offset_m3": offset,
-        "historical_rows": rebased[:len(historical_rows)],
-        "existing_rows": rebased[len(historical_rows):],
+        "historical_rows": rebased[: len(historical_rows)],
+        "existing_rows": rebased[len(historical_rows) :],
         "existing_states_unchanged": True,
         "existing_sums_must_change": True,
     }
