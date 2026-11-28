@@ -44,8 +44,7 @@ def build_daily_statistics(
     if values:
         ordered = sorted(values)
         if ordered[0] != reading_date + timedelta(days=1) or any(
-            right - left != timedelta(days=1)
-            for left, right in pairwise(ordered)
+            right - left != timedelta(days=1) for left, right in pairwise(ordered)
         ):
             raise ValueError("Incomplete SAUR daily history: missing dates")
 
