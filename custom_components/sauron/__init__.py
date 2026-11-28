@@ -8,7 +8,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as datetime_time
 from itertools import pairwise
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 from homeassistant.const import Platform
@@ -32,6 +32,7 @@ from .historical import (
 )
 
 if TYPE_CHECKING:
+    from homeassistant.components.recorder.models.statistics import StatisticData, StatisticMetaData
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -161,6 +162,8 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
     from homeassistant.util import dt as dt_util
 
     zone = await dt_util.async_get_time_zone(hass.config.time_zone)
+    if zone is None:
+        raise HomeAssistantError("Invalid Home Assistant time zone")
     first_existing = date.fromisoformat(min(ledger))
     last_existing = date.fromisoformat(max(ledger))
     first_utc = datetime.combine(start, datetime_time.min, tzinfo=zone).astimezone(UTC)
@@ -179,7 +182,7 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
             None,
             {"state", "sum"},
         )
-        return list(data.get(statistic_id, []))
+        return [dict(row) for row in data.get(statistic_id, [])]
 
     try:
         recorded = await recorder.get_instance(hass).async_add_executor_job(_read_recorder)
@@ -192,7 +195,7 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
             datetime.fromtimestamp(row["start"], tz=UTC) < existing_start_utc for row in recorded
         ):
             raise ValueError("Recorder already contains historical statistics")
-        normalized = [
+        normalized: list[dict[str, Any]] = [
             {
                 "start": datetime.fromtimestamp(row["start"], tz=UTC),
                 "state": row.get("state"),
@@ -213,7 +216,7 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
         # Guard against a changed ledger while the 32 monthly calls were running.
         if entry.data.get("_dated_statistics_daily_ledger") != ledger:
             raise ValueError("SAURon daily ledger changed during preflight")
-        metadata = {
+        metadata: StatisticMetaData = {
             "statistic_id": statistic_id,
             "source": DOMAIN,
             "name": f"SAURon dated water ({entry.data['subscription_id']})",
@@ -262,7 +265,7 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
         async_add_external_statistics(
             hass,
             metadata,
-            [*plan["historical_rows"], *plan["rebased_existing_rows"]],
+            cast("list[StatisticData]", [*plan["historical_rows"], *plan["rebased_existing_rows"]]),
         )
     except (KeyError, TypeError, ValueError, RuntimeError) as err:
         _LOGGER.warning("Historical SAUR import blocked: %s", err)
@@ -317,6 +320,8 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         from .statistics import build_ledger_statistics
 
         zone = await dt_util.async_get_time_zone(hass.config.time_zone)
+        if zone is None:
+            raise HomeAssistantError("Invalid Home Assistant time zone")
         history_start = date.fromisoformat(backup["start"])
         history_end = date.fromisoformat(backup["end"])
         existing_start = date.fromisoformat(min(ledger))
@@ -343,7 +348,7 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
             return list(data.get(statistic_id, []))
 
         raw = await recorder.get_instance(hass).async_add_executor_job(_read_recorder)
-        rows = [
+        rows: list[dict[str, Any]] = [
             {
                 "start": datetime.fromtimestamp(row["start"], tz=UTC),
                 "state": row.get("state"),
@@ -565,7 +570,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _PREVIEW_SERVICE,
             _handle_preview,
-            schema=_PREVIEW_SCHEMA,
+            schema=_PREVIEW_SCHEMA,  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -579,7 +584,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _COVERAGE_SERVICE,
             _handle_coverage,
-            schema=_PREVIEW_SCHEMA,
+            schema=_PREVIEW_SCHEMA,  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -593,7 +598,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _IMPORT_SERVICE,
             _handle_import,
-            schema=_PREVIEW_SCHEMA.extend({vol.Required("confirm"): bool}),
+            schema=_PREVIEW_SCHEMA.extend({vol.Required("confirm"): bool}),  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -607,7 +612,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _REPAIR_SERVICE,
             _handle_repair,
-            schema=vol.Schema(
+            schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required("entry_id"): str,
                     vol.Optional("confirm", default=False): bool,
