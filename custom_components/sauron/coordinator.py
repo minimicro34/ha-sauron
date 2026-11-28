@@ -688,7 +688,7 @@ def _estimate_index_from_monthly(
             if not reading_date < entry_date <= through_date:
                 continue
             try:
-                value_m3 = float(item.get("value"))
+                value_m3 = float(cast(Any, item.get("value")))
             except (TypeError, ValueError):
                 return None
             if value_m3 < 0:
