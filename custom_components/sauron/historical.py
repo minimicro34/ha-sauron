@@ -20,6 +20,8 @@ from .statistics import build_ledger_statistics
 _LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from .api import SauronApiClient
 
 
@@ -55,7 +57,7 @@ class HistoricalPreview:
         return not self.missing_days and not self.conflicts_with_ledger
 
 
-def _months(start: date, end: date):
+def _months(start: date, end: date) -> Iterator[tuple[int, int]]:
     year, month = start.year, start.month
     while (year, month) <= (end.year, end.month):
         yield year, month
