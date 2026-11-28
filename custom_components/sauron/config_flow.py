@@ -111,7 +111,7 @@ class SauronConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_STEP_USER_SCHEMA,
+            data_schema=_STEP_USER_SCHEMA,  # type: ignore[arg-type]
             errors=errors,
         )
 
@@ -158,7 +158,7 @@ class SauronConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=_STEP_USER_SCHEMA,
+            data_schema=_STEP_USER_SCHEMA,  # type: ignore[arg-type]
             errors=errors,
             description_placeholders={"subscription_id": entry.data.get(CONF_SUBSCRIPTION_ID, "")},
         )
