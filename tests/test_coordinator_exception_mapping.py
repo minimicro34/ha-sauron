@@ -168,9 +168,7 @@ class TestMonthlyHttp500Retry:
         client.async_get_monthly = AsyncMock(
             side_effect=[
                 SauronTransientError("HTTP 500: "),
-                {"consumptions": [
-                    {"rangeType": "Day", "startDate": "2026-06-16", "value": 0.25}
-                ]},
+                {"consumptions": [{"rangeType": "Day", "startDate": "2026-06-16", "value": 0.25}]},
             ]
         )
         coordinator = _make_coordinator(client)
@@ -191,9 +189,7 @@ class TestMonthlyHttp500Retry:
 
     async def test_second_http_500_preserves_previous_estimate(self) -> None:
         client = AsyncMock()
-        client.async_get_monthly = AsyncMock(
-            side_effect=SauronTransientError("HTTP 500: ")
-        )
+        client.async_get_monthly = AsyncMock(side_effect=SauronTransientError("HTTP 500: "))
         coordinator = _make_coordinator(client)
         reading = MeterReading("SUB001", 100.0, datetime(2026, 6, 15).date(), MagicMock())
         coordinator.data = SauronData(
