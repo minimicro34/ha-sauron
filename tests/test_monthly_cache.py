@@ -1,8 +1,9 @@
 """Regression tests for stable-month SAUR response caching."""
 
+import sys
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -56,9 +57,7 @@ async def test_failed_historical_fetch_is_not_cached():
     with pytest.raises(RuntimeError, match="HTTP 500"):
         await coordinator._async_monthly_cached("SUB001", 2026, 5)
     assert coordinator._monthly_cache == {}
-    assert await coordinator._async_monthly_cached("SUB001", 2026, 5) == {
-        "consumptions": []
-    }
+    assert await coordinator._async_monthly_cached("SUB001", 2026, 5) == {"consumptions": []}
     assert coordinator._client.async_get_monthly.await_count == 2
 
 
@@ -83,3 +82,42 @@ async def test_35_day_boundary():
         await coordinator._async_monthly_cached("SUB001", 2026, 9)
         await coordinator._async_monthly_cached("SUB001", 2026, 9)
         assert coordinator._client.async_get_monthly.await_count == 3
+
+
+@pytest.mark.parametrize("error", [OSError("disk unavailable"), ValueError("invalid cache")])
+async def test_save_failure_preserves_fetched_month(error, caplog):
+    coordinator = _coordinator()
+    store = SimpleNamespace(async_save=AsyncMock(side_effect=error))
+    coordinator._monthly_cache_store = store
+    payload = await coordinator._async_monthly_cached("SUB001", 2026, 5)
+    assert coordinator._monthly_cache[("SUB001", 2026, 5)] == payload
+    assert await coordinator._async_monthly_cached("SUB001", 2026, 5) == payload
+    coordinator._client.async_get_monthly.assert_awaited_once()
+    store.async_save.assert_awaited_once()
+    assert "monthly cache could not be saved" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        {"subscription_id": "OTHER", "months": {"2026-05": {"consumptions": []}}},
+        {"subscription_id": "SUB001", "months": []},
+        {"subscription_id": "SUB001", "months": {"invalid": {}, "2026-13": {}}},
+        {"subscription_id": "SUB001", "months": {"2026-05": {"consumptions": None}}},
+    ],
+)
+async def test_invalid_saved_cache_ignored(saved, monkeypatch):
+    coordinator = _coordinator()
+    coordinator.hass = MagicMock()
+    coordinator.config_entry = SimpleNamespace(entry_id="test", data={"subscription_id": "SUB001"})
+    coordinator._client.async_get_delivery_points = AsyncMock(return_value=[])
+    store = SimpleNamespace(async_load=AsyncMock(return_value=saved))
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.helpers.storage",
+        SimpleNamespace(Store=lambda *args: store),
+    )
+    await coordinator.async_setup()
+    assert coordinator._monthly_cache == {}
+    store.async_load.assert_awaited_once()
+    coordinator._client.async_get_delivery_points.assert_awaited_once_with("SUB001")

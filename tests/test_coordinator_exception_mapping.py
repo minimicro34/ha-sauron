@@ -8,7 +8,7 @@ all three endpoint try/except blocks (primary, monthly, yearly).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -168,9 +168,7 @@ class TestMonthlyHttp500Retry:
         client.async_get_monthly = AsyncMock(
             side_effect=[
                 SauronTransientError("HTTP 500: "),
-                {"consumptions": [
-                    {"rangeType": "Day", "startDate": "2026-06-16", "value": 0.25}
-                ]},
+                {"consumptions": [{"rangeType": "Day", "startDate": "2026-06-16", "value": 0.25}]},
             ]
         )
         coordinator = _make_coordinator(client)
@@ -191,9 +189,7 @@ class TestMonthlyHttp500Retry:
 
     async def test_second_http_500_preserves_previous_estimate(self) -> None:
         client = AsyncMock()
-        client.async_get_monthly = AsyncMock(
-            side_effect=SauronTransientError("HTTP 500: ")
-        )
+        client.async_get_monthly = AsyncMock(side_effect=SauronTransientError("HTTP 500: "))
         coordinator = _make_coordinator(client)
         reading = MeterReading("SUB001", 100.0, datetime(2026, 6, 15).date(), MagicMock())
         coordinator.data = SauronData(
@@ -243,3 +239,35 @@ class TestMonthlyHttp500Retry:
                     "SUB001", reading, datetime(2026, 6, 16).date()
                 )
         assert client.async_get_monthly.await_count == 2
+
+
+def test_independent_backoff_recovery():
+    coordinator = _make_coordinator(AsyncMock())
+    error = SauronTransientError("HTTP 503: unavailable")
+    coordinator._estimated_index_transient_failure("SUB001", 2026, 6, error)
+    coordinator._recorder_transient_failure(error)
+    deadline = coordinator._recorder_retry_at
+    coordinator._estimated_index_recovered("SUB001")
+    assert coordinator._recorder_retry_at == deadline
+    assert coordinator._recorder_failures == 1
+    assert coordinator.update_interval <= timedelta(minutes=2)
+    coordinator._estimated_index_transient_failure("SUB001", 2026, 6, error)
+    coordinator._recorder_recovered()
+    assert coordinator._estimated_index_failures == 1
+    assert coordinator._recorder_retry_at is None
+    assert coordinator.update_interval == timedelta(minutes=2)
+    coordinator._estimated_index_recovered("SUB001")
+    assert coordinator.update_interval == coordinator._normal_update_interval
+
+
+def test_recorder_startup_grace(caplog):
+    coordinator = _make_coordinator(AsyncMock())
+    caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
+    error = SauronTransientError("HTTP 503: unavailable")
+    coordinator._recorder_transient_failure(error)
+    assert not coordinator._recorder_warning_emitted
+    assert not any(record.levelno >= logging.WARNING for record in caplog.records)
+    coordinator._startup_grace_until = datetime.now(UTC) - timedelta(seconds=1)
+    coordinator._recorder_transient_failure(error)
+    assert coordinator._recorder_warning_emitted
+    assert sum(record.levelno == logging.WARNING for record in caplog.records) == 1

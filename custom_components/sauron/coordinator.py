@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -30,6 +30,10 @@ from .const import (
     OPT_SCAN_INTERVAL_H,
     OPT_STALE_DATA_THRESHOLD_H,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.components.recorder.models.statistics import StatisticData
+    from homeassistant.helpers.storage import Store
 
 _LOGGER = logging.getLogger(__name__)
 _ESTIMATED_INDEX_RETRY_MINUTES = (2, 5, 10)
@@ -62,7 +66,7 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         self._estimated_index_warning_emitted = False
         self._monthly_index_payloads: list[dict[str, Any]] | None = None
         self._monthly_cache: dict[tuple[str, int, int], dict[str, Any]] = {}
-        self._monthly_cache_store = None
+        self._monthly_cache_store: Store[dict[str, Any]] | None = None
         self._stale_threshold_h = entry.options.get(
             OPT_STALE_DATA_THRESHOLD_H, DEFAULT_STALE_DATA_THRESHOLD_H
         )
@@ -79,11 +83,12 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         # The cache is independent from the Recorder daily ledger.
         from homeassistant.helpers.storage import Store
 
-        self._monthly_cache_store = Store(
+        store: Store[dict[str, Any]] = Store(
             self.hass, 1, f"{DOMAIN}_monthly_cache_{self.config_entry.entry_id}"
         )
+        self._monthly_cache_store = store
         try:
-            saved = await self._monthly_cache_store.async_load()
+            saved = await store.async_load()
             if (
                 isinstance(saved, dict)
                 and saved.get("subscription_id") == self.config_entry.data[CONF_SUBSCRIPTION_ID]
@@ -95,9 +100,8 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                             year_str, month_str = month_key.split("-")
                             year, month = int(year_str), int(month_str)
                             date(year, month, 1)
-                            if (
-                                isinstance(payload, dict)
-                                and isinstance(payload.get("consumptions"), list)
+                            if isinstance(payload, dict) and isinstance(
+                                payload.get("consumptions"), list
                             ):
                                 key = (saved["subscription_id"], year, month)
                                 self._monthly_cache[key] = payload
@@ -129,14 +133,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                 store = getattr(self, "_monthly_cache_store", None)
                 if store is not None:
                     try:
-                        await store.async_save({
-                            "subscription_id": subscription_id,
-                            "months": {
-                                f"{y:04d}-{m:02d}": value
-                                for (sub, y, m), value in self._monthly_cache.items()
-                                if sub == subscription_id
-                            },
-                        })
+                        await store.async_save(
+                            {
+                                "subscription_id": subscription_id,
+                                "months": {
+                                    f"{y:04d}-{m:02d}": value
+                                    for (sub, y, m), value in self._monthly_cache.items()
+                                    if sub == subscription_id
+                                },
+                            }
+                        )
                     except (OSError, ValueError, TypeError) as err:
                         _LOGGER.warning("SAUR monthly cache could not be saved: %s", err)
             return payload
@@ -302,13 +308,12 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     )
                 _LOGGER.debug(
                     "SAUR monthly data %04d-%02d returned HTTP 500; retrying once",
-                    year, month,
+                    year,
+                    month,
                 )
                 await asyncio.sleep(2)
                 try:
-                    payload = await self._async_monthly_cached(
-                        subscription_id, year, month
-                    )
+                    payload = await self._async_monthly_cached(subscription_id, year, month)
                 except SauronAuthError as retry_err:
                     raise ConfigEntryAuthFailed from retry_err
                 except SauronTransientError as retry_err:
@@ -319,12 +324,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     _LOGGER.warning(
                         "Could not build estimated water index for %s: monthly data "
                         "%04d-%02d retry failed: %s",
-                        subscription_id, year, month, retry_err,
+                        subscription_id,
+                        year,
+                        month,
+                        retry_err,
                     )
                     return self._previous_estimated_index()
                 _LOGGER.info(
                     "SAUR monthly data %04d-%02d recovered after HTTP 500 retry",
-                    year, month,
+                    year,
+                    month,
                 )
             except Exception as err:
                 _LOGGER.warning(
@@ -370,16 +379,16 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                 max(
                     min(date.fromisoformat(day) for day in ledger),
                     max(date.fromisoformat(day) for day in ledger) - timedelta(days=35),
-                ) - timedelta(days=1)
-                if ledger else reading_date
+                )
+                - timedelta(days=1)
+                if ledger
+                else reading_date
             )
             if start >= through_date:
                 return
             payloads = []
             for year, month in _iter_months(start, through_date):
-                payloads.append(
-                    await self._async_monthly_cached(subscription_id, year, month)
-                )
+                payloads.append(await self._async_monthly_cached(subscription_id, year, month))
         except SauronTransientError as err:
             self._recorder_transient_failure(err)
             return
@@ -428,6 +437,8 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             from homeassistant.util import dt as dt_util
 
             zone = await dt_util.async_get_time_zone(self.hass.config.time_zone)
+            if zone is None:
+                raise ValueError("Invalid Home Assistant time zone")
             rows = build_ledger_statistics(ledger, zone)
             if not rows:
                 return
@@ -451,7 +462,7 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
                     "has_sum": True,
                     "mean_type": StatisticMeanType.NONE,
                 },
-                rows,
+                cast("list[StatisticData]", rows),
             )
             if ledger != existing:
                 self.hass.config_entries.async_update_entry(
@@ -487,22 +498,34 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             _LOGGER.debug(
                 "SAUR monthly data %04d-%02d temporarily unavailable for %s "
                 "(startup grace period, attempt %d): %s. Retrying in %d minutes",
-                year, month, subscription_id, self._estimated_index_failures,
-                err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                self._estimated_index_failures,
+                err,
+                retry_minutes,
             )
         elif not self._estimated_index_warning_emitted:
             self._estimated_index_warning_emitted = True
             _LOGGER.warning(
                 "SAUR monthly data %04d-%02d temporarily unavailable for %s: %s. "
                 "Keeping previous estimated index; retrying in %d minutes",
-                year, month, subscription_id, err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                err,
+                retry_minutes,
             )
         else:
             _LOGGER.debug(
                 "SAUR monthly data %04d-%02d still unavailable for %s (attempt %d): %s. "
                 "Retrying in %d minutes",
-                year, month, subscription_id, self._estimated_index_failures,
-                err, retry_minutes,
+                year,
+                month,
+                subscription_id,
+                self._estimated_index_failures,
+                err,
+                retry_minutes,
             )
         return previous
 
@@ -665,7 +688,7 @@ def _estimate_index_from_monthly(
             if not reading_date < entry_date <= through_date:
                 continue
             try:
-                value_m3 = float(item.get("value"))
+                value_m3 = float(cast("Any", item.get("value")))
             except (TypeError, ValueError):
                 return None
             if value_m3 < 0:

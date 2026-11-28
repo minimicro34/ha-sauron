@@ -8,7 +8,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as datetime_time
 from itertools import pairwise
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 from homeassistant.const import Platform
@@ -32,6 +32,7 @@ from .historical import (
 )
 
 if TYPE_CHECKING:
+    from homeassistant.components.recorder.models.statistics import StatisticData, StatisticMetaData
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -93,8 +94,6 @@ async def _async_preview_historical(hass: HomeAssistant, call: Any) -> dict[str,
     }
 
 
-
-
 async def _async_preview_historical_coverage(hass: HomeAssistant, call: Any) -> dict[str, Any]:
     """Inspect up to 36 historical months without modifying any HA data."""
     from homeassistant.exceptions import HomeAssistantError
@@ -128,8 +127,6 @@ async def _async_preview_historical_coverage(hass: HomeAssistant, call: Any) -> 
     return summarize_historical_coverage(preview, existing)
 
 
-
-
 async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, Any]:
     """Queue a manual backfill only after verifying every existing Recorder row."""
     from homeassistant.exceptions import HomeAssistantError
@@ -145,6 +142,7 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
         async_add_external_statistics,
         statistics_during_period,
     )
+
     entry = coordinator.config_entry
     ledger = entry.data.get("_dated_statistics_daily_ledger")
     if not isinstance(ledger, dict) or not ledger:
@@ -164,6 +162,8 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
     from homeassistant.util import dt as dt_util
 
     zone = await dt_util.async_get_time_zone(hass.config.time_zone)
+    if zone is None:
+        raise HomeAssistantError("Invalid Home Assistant time zone")
     first_existing = date.fromisoformat(min(ledger))
     last_existing = date.fromisoformat(max(ledger))
     first_utc = datetime.combine(start, datetime_time.min, tzinfo=zone).astimezone(UTC)
@@ -174,10 +174,15 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
     # Recorder's database access must run in an executor, never in the event loop.
     def _read_recorder() -> list[dict[str, Any]]:
         data = statistics_during_period(
-            hass, first_utc, end_utc, {statistic_id}, "hour", None,
+            hass,
+            first_utc,
+            end_utc,
+            {statistic_id},
+            "hour",
+            None,
             {"state", "sum"},
         )
-        return list(data.get(statistic_id, []))
+        return [dict(row) for row in data.get(statistic_id, [])]
 
     try:
         recorded = await recorder.get_instance(hass).async_add_executor_job(_read_recorder)
@@ -187,11 +192,10 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
             first_existing, datetime_time.min, tzinfo=zone
         ).astimezone(UTC)
         if any(
-            datetime.fromtimestamp(row["start"], tz=UTC) < existing_start_utc
-            for row in recorded
+            datetime.fromtimestamp(row["start"], tz=UTC) < existing_start_utc for row in recorded
         ):
             raise ValueError("Recorder already contains historical statistics")
-        normalized = [
+        normalized: list[dict[str, Any]] = [
             {
                 "start": datetime.fromtimestamp(row["start"], tz=UTC),
                 "state": row.get("state"),
@@ -206,15 +210,13 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
             end,
             ledger,
         )
-        plan = plan_historical_backfill(
-            preview, ledger, normalized, zone
-        )
+        plan = plan_historical_backfill(preview, ledger, normalized, zone)
         if plan["historical_total_m3"] <= 0:
             raise ValueError("No positive historical consumption to import")
         # Guard against a changed ledger while the 32 monthly calls were running.
         if entry.data.get("_dated_statistics_daily_ledger") != ledger:
             raise ValueError("SAURon daily ledger changed during preflight")
-        metadata = {
+        metadata: StatisticMetaData = {
             "statistic_id": statistic_id,
             "source": DOMAIN,
             "name": f"SAURon dated water ({entry.data['subscription_id']})",
@@ -261,8 +263,9 @@ async def _async_import_historical(hass: HomeAssistant, call: Any) -> dict[str, 
             },
         )
         async_add_external_statistics(
-            hass, metadata,
-            [*plan["historical_rows"], *plan["rebased_existing_rows"]],
+            hass,
+            metadata,
+            cast("list[StatisticData]", [*plan["historical_rows"], *plan["rebased_existing_rows"]]),
         )
     except (KeyError, TypeError, ValueError, RuntimeError) as err:
         _LOGGER.warning("Historical SAUR import blocked: %s", err)
@@ -307,8 +310,7 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
     marker_key = "_historical_baseline_repair"
     marker = entry.data.get(marker_key)
     if marker is not None and (
-        not isinstance(marker, dict)
-        or marker.get("status") not in ("pending", "verified")
+        not isinstance(marker, dict) or marker.get("status") not in ("pending", "verified")
     ):
         raise HomeAssistantError("Invalid repair marker; manual review required")
     try:
@@ -318,29 +320,35 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         from .statistics import build_ledger_statistics
 
         zone = await dt_util.async_get_time_zone(hass.config.time_zone)
+        if zone is None:
+            raise HomeAssistantError("Invalid Home Assistant time zone")
         history_start = date.fromisoformat(backup["start"])
         history_end = date.fromisoformat(backup["end"])
         existing_start = date.fromisoformat(min(ledger))
         if history_end + timedelta(days=1) != existing_start:
             raise ValueError("Historical and existing periods do not join")
         statistic_id = f"{DOMAIN}:daily_water_{entry.entry_id.lower()}"
-        first_utc = datetime.combine(
-            history_start, datetime_time.min, tzinfo=zone
-        ).astimezone(UTC)
+        first_utc = datetime.combine(history_start, datetime_time.min, tzinfo=zone).astimezone(UTC)
         end_utc = datetime.combine(
             date.fromisoformat(max(ledger)) + timedelta(days=1),
-            datetime_time.min, tzinfo=zone,
+            datetime_time.min,
+            tzinfo=zone,
         ).astimezone(UTC)
 
         def _read_recorder() -> list[dict[str, Any]]:
             data = statistics_during_period(
-                hass, first_utc, end_utc, {statistic_id}, "hour", None,
+                hass,
+                first_utc,
+                end_utc,
+                {statistic_id},
+                "hour",
+                None,
                 {"state", "sum"},
             )
-            return list(data.get(statistic_id, []))
+            return [dict(row) for row in data.get(statistic_id, [])]
 
         raw = await recorder.get_instance(hass).async_add_executor_job(_read_recorder)
-        rows = [
+        rows: list[dict[str, Any]] = [
             {
                 "start": datetime.fromtimestamp(row["start"], tz=UTC),
                 "state": row.get("state"),
@@ -363,9 +371,11 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         ).astimezone(UTC):
             raise ValueError("Recorder historical first timestamp mismatch")
         if any(
-            row["start"] != datetime.combine(
+            row["start"]
+            != datetime.combine(
                 history_start + timedelta(days=index),
-                datetime_time(23), tzinfo=zone,
+                datetime_time(23),
+                tzinfo=zone,
             ).astimezone(UTC)
             for index, row in enumerate(history)
         ):
@@ -376,18 +386,14 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         ):
             raise ValueError("Recorder existing timestamps mismatch")
         if any(
-            actual["state"] is None
-            or abs(float(actual["state"]) - wanted["state"]) > 0.000001
+            actual["state"] is None or abs(float(actual["state"]) - wanted["state"]) > 0.000001
             for actual, wanted in zip(existing, expected, strict=True)
         ):
             raise ValueError("Recorder existing daily consumption changed")
         original_total = float(backup["historical_total_m3"])
         if abs(sum(float(row["state"]) for row in history) - original_total) > 0.00001:
             raise ValueError("Recorder historical daily consumption total mismatch")
-        if any(
-            right["start"] <= left["start"]
-            for left, right in pairwise(rows)
-        ):
+        if any(right["start"] <= left["start"] for left, right in pairwise(rows)):
             raise ValueError("Recorder timestamps not increasing")
 
         if backup["status"] == "queued_positive":
@@ -408,14 +414,17 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
                     raise ValueError("Positive import historical sums not yet verified")
             if marker["status"] != "verified":
                 hass.config_entries.async_update_entry(
-                    entry, data={
+                    entry,
+                    data={
                         **entry.data,
                         marker_key: {**marker, "status": "verified"},
                     },
                 )
             return {
-                "status": "verified", "read_only": True,
-                "offset_m3": offset, "historical_days": len(history),
+                "status": "verified",
+                "read_only": True,
+                "offset_m3": offset,
+                "historical_days": len(history),
                 "existing_days": len(existing),
             }
 
@@ -423,35 +432,38 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         # before any new write, making repeat confirmations fail closed.
         if marker is not None:
             offset = float(marker["offset_m3"])
-            rebased_expected = [
-                round(wanted["sum"] + offset, 6) for wanted in expected
-            ]
+            rebased_expected = [round(wanted["sum"] + offset, 6) for wanted in expected]
             if all(
                 abs(float(actual["sum"]) - wanted) <= 0.000001
                 for actual, wanted in zip(existing, rebased_expected, strict=True)
             ) and all(
                 abs(
-                    float(row["sum"]) - (
+                    float(row["sum"])
+                    - (
                         round(
                             -original_total
-                            + sum(float(item["state"]) for item in history[:index + 1])
+                            + sum(float(item["state"]) for item in history[: index + 1])
                             + offset,
                             6,
                         )
                     )
-                ) <= 0.000001
+                )
+                <= 0.000001
                 for index, row in enumerate(history)
             ):
                 if marker["status"] != "verified":
                     hass.config_entries.async_update_entry(
-                        entry, data={
+                        entry,
+                        data={
                             **entry.data,
                             marker_key: {**marker, "status": "verified"},
                         },
                     )
                 return {
-                    "status": "verified", "read_only": True,
-                    "offset_m3": offset, "historical_days": len(history),
+                    "status": "verified",
+                    "read_only": True,
+                    "offset_m3": offset,
+                    "historical_days": len(history),
                     "existing_days": len(existing),
                 }
             raise ValueError(
@@ -474,9 +486,11 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
             if abs(float(row["sum"]) - running) > 0.000001:
                 raise ValueError("Recorder historical cumulative sum mismatch")
         response = {
-            "status": "ready", "read_only": True,
+            "status": "ready",
+            "read_only": True,
             "offset_m3": plan["offset_m3"],
-            "historical_days": len(history), "existing_days": len(existing),
+            "historical_days": len(history),
+            "existing_days": len(existing),
             "existing_states_unchanged": True,
             "existing_sums_must_change": True,
         }
@@ -486,10 +500,12 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
         # A crash after this marker is saved must be reviewed rather than
         # automatically queueing a second adjustment.
         hass.config_entries.async_update_entry(
-            entry, data={
+            entry,
+            data={
                 **entry.data,
                 marker_key: {
-                    "status": "pending", "offset_m3": plan["offset_m3"],
+                    "status": "pending",
+                    "offset_m3": plan["offset_m3"],
                     "start": history_start.isoformat(),
                     "statistic_id": statistic_id,
                 },
@@ -499,7 +515,9 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
             statistic_id, history[0]["start"], plan["offset_m3"], "m³"
         )
         return {
-            **response, "status": "queued", "read_only": False,
+            **response,
+            "status": "queued",
+            "read_only": False,
             "recorder_write_completed": False,
             "note": "Call again without confirm to verify Recorder persistence.",
         }
@@ -544,6 +562,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if hasattr(hass, "services") and not hass.services.has_service(DOMAIN, _PREVIEW_SERVICE):
         from homeassistant.core import SupportsResponse
+
         async def _handle_preview(call: Any) -> dict[str, Any]:
             return await _async_preview_historical(hass, call)
 
@@ -551,7 +570,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _PREVIEW_SERVICE,
             _handle_preview,
-            schema=_PREVIEW_SCHEMA,
+            schema=_PREVIEW_SCHEMA,  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -565,10 +584,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _COVERAGE_SERVICE,
             _handle_coverage,
-            schema=_PREVIEW_SCHEMA,
+            schema=_PREVIEW_SCHEMA,  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
-
 
     if hasattr(hass, "services") and not hass.services.has_service(DOMAIN, _IMPORT_SERVICE):
         from homeassistant.core import SupportsResponse
@@ -580,7 +598,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _IMPORT_SERVICE,
             _handle_import,
-            schema=_PREVIEW_SCHEMA.extend({vol.Required("confirm"): bool}),
+            schema=_PREVIEW_SCHEMA.extend({vol.Required("confirm"): bool}),  # type: ignore[arg-type]
             supports_response=SupportsResponse.ONLY,
         )
 
@@ -594,10 +612,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN,
             _REPAIR_SERVICE,
             _handle_repair,
-            schema=vol.Schema({
-                vol.Required("entry_id"): str,
-                vol.Optional("confirm", default=False): bool,
-            }),
+            schema=vol.Schema(  # type: ignore[arg-type]
+                {
+                    vol.Required("entry_id"): str,
+                    vol.Optional("confirm", default=False): bool,
+                }
+            ),
             supports_response=SupportsResponse.ONLY,
         )
 

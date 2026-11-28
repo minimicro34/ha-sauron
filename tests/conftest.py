@@ -29,7 +29,6 @@ def fake_async_timezone(monkeypatch):
     monkeypatch.setitem(sys.modules, "homeassistant.util.dt", dt)
 
 
-
 @pytest.fixture
 def mock_meter_info() -> MeterInfo:
     return MeterInfo(

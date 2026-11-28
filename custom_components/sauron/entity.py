@@ -43,7 +43,7 @@ class SauronMeterEntity(CoordinatorEntity["SauronCoordinator"]):
         )
 
     @property
-    def extra_state_attributes(self) -> dict | None:
+    def extra_state_attributes(self) -> dict[str, str] | None:
         """Expose meter hardware metadata as entity attributes.
 
         This allows Lovelace 'type: attribute' rows to display serial_number,
@@ -54,7 +54,7 @@ class SauronMeterEntity(CoordinatorEntity["SauronCoordinator"]):
         if data is None:
             return None
         info = data.meter_info
-        attrs: dict = {}
+        attrs: dict[str, str] = {}
         if info.meter_serial:
             attrs["serial_number"] = info.meter_serial
         if info.meter_brand:

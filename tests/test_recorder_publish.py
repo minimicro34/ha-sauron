@@ -62,9 +62,13 @@ async def test_recorder_empty_payload_does_not_write():
 
 @pytest.mark.asyncio
 async def test_recorder_import_persists_anchor_after_validation():
-    payload = [{"consumptions": [
-        {"rangeType": "Day", "startDate": "2026-10-11", "value": 0.9},
-    ]}]
+    payload = [
+        {
+            "consumptions": [
+                {"rangeType": "Day", "startDate": "2026-10-11", "value": 0.9},
+            ]
+        }
+    ]
     coordinator, entry, hass = _coordinator(payload=payload)
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
@@ -102,7 +106,9 @@ async def test_recorder_incomplete_history_does_not_write_or_persist():
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
         await coordinator._publish_dated_statistics(date(2026, 10, 10), date(2026, 10, 12))
-    modules["homeassistant.components.recorder.statistics"].async_add_external_statistics.assert_not_called()
+    modules[
+        "homeassistant.components.recorder.statistics"
+    ].async_add_external_statistics.assert_not_called()
     hass.config_entries.async_update_entry.assert_not_called()
 
 
@@ -110,9 +116,13 @@ async def test_recorder_incomplete_history_does_not_write_or_persist():
 async def test_recorder_continues_after_physical_reading() -> None:
     coordinator, _, hass = _coordinator(
         ledger={"2026-10-11": 0.9, "2026-10-12": 0.2},
-        payload=[{"consumptions": [
-            {"rangeType": "Day", "startDate": "2026-10-13", "value": 0.3},
-        ]}],
+        payload=[
+            {
+                "consumptions": [
+                    {"rangeType": "Day", "startDate": "2026-10-13", "value": 0.3},
+                ]
+            }
+        ],
     )
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
@@ -129,14 +139,20 @@ async def test_recorder_continues_after_physical_reading() -> None:
 async def test_recorder_rejects_gap_between_readings() -> None:
     coordinator, _, hass = _coordinator(
         ledger={"2026-10-11": 0.9},
-        payload=[{"consumptions": [
-            {"rangeType": "Day", "startDate": "2026-10-15", "value": 0.3},
-        ]}],
+        payload=[
+            {
+                "consumptions": [
+                    {"rangeType": "Day", "startDate": "2026-10-15", "value": 0.3},
+                ]
+            }
+        ],
     )
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
         await coordinator._publish_dated_statistics(date(2026, 10, 14), date(2026, 10, 15))
-    modules["homeassistant.components.recorder.statistics"].async_add_external_statistics.assert_not_called()
+    modules[
+        "homeassistant.components.recorder.statistics"
+    ].async_add_external_statistics.assert_not_called()
     hass.config_entries.async_update_entry.assert_not_called()
 
 
@@ -184,7 +200,9 @@ async def test_failed_backfill_preserves_existing_ledger() -> None:
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
         await coordinator._publish_dated_statistics(date(2026, 10, 2), date(2026, 10, 3))
-    modules["homeassistant.components.recorder.statistics"].async_add_external_statistics.assert_not_called()
+    modules[
+        "homeassistant.components.recorder.statistics"
+    ].async_add_external_statistics.assert_not_called()
     hass.config_entries.async_update_entry.assert_not_called()
     assert entry.data["_dated_statistics_daily_ledger"] == {"2026-09-30": 0.5}
 
@@ -193,10 +211,14 @@ async def test_failed_backfill_preserves_existing_ledger() -> None:
 async def test_unchanged_ledger_skips_recorder_import() -> None:
     coordinator, _, hass = _coordinator(
         ledger={"2026-10-11": 0.9, "2026-10-12": 0.2},
-        payload=[{"consumptions": [
-            {"rangeType": "Day", "startDate": "2026-10-11", "value": 0.9},
-            {"rangeType": "Day", "startDate": "2026-10-12", "value": 0.2},
-        ]}],
+        payload=[
+            {
+                "consumptions": [
+                    {"rangeType": "Day", "startDate": "2026-10-11", "value": 0.9},
+                    {"rangeType": "Day", "startDate": "2026-10-12", "value": 0.2},
+                ]
+            }
+        ],
     )
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
@@ -210,10 +232,14 @@ async def test_unchanged_ledger_skips_recorder_import() -> None:
 async def test_corrected_day_reimports_complete_cumulative_series() -> None:
     coordinator, _, hass = _coordinator(
         ledger={"2026-10-11": 0.9, "2026-10-12": 0.2},
-        payload=[{"consumptions": [
-            {"rangeType": "Day", "startDate": "2026-10-11", "value": 1.1},
-            {"rangeType": "Day", "startDate": "2026-10-12", "value": 0.2},
-        ]}],
+        payload=[
+            {
+                "consumptions": [
+                    {"rangeType": "Day", "startDate": "2026-10-11", "value": 1.1},
+                    {"rangeType": "Day", "startDate": "2026-10-12", "value": 0.2},
+                ]
+            }
+        ],
     )
     modules = _recorder_modules()
     with patch.dict(sys.modules, modules):
@@ -249,10 +275,13 @@ async def test_recorder_backoff_and_recovery(caplog):
         await coordinator._async_refresh_recorder_history(*args)
     assert coordinator._recorder_failures == 0
     assert coordinator.update_interval == timedelta(hours=1)
-    assert sum(
-        record.levelname == "WARNING" and "SAUR Recorder history" in record.message
-        for record in caplog.records
-    ) == 1
+    assert (
+        sum(
+            record.levelname == "WARNING" and "SAUR Recorder history" in record.message
+            for record in caplog.records
+        )
+        == 1
+    )
     assert any(
         record.levelname == "INFO" and "SAUR Recorder history recovered" in record.message
         for record in caplog.records
