@@ -170,11 +170,10 @@ class SauronApiClient:
             _LOGGER.warning(
                 "SAUR endpoint %s rejected freshly authenticated token (HTTP %d); "
                 "treating as transient rather than requesting reauthentication",
-                path.split("/")[-1], status2,
+                path.split("/")[-1],
+                status2,
             )
-            raise SauronTransientError(
-                f"SAUR endpoint rejected fresh token (HTTP {status2})"
-            )
+            raise SauronTransientError(f"SAUR endpoint rejected fresh token (HTTP {status2})")
         return body2
 
     async def _do_get(
