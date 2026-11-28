@@ -11,6 +11,14 @@ Release validation metrics are generated from the actual GitHub Actions run by t
 
 ## [Unreleased]
 
+## [1.0.7](https://github.com/minimicro34/ha-sauron/compare/v1.0.6...v1.0.7) - 2026-11-28
+
+### Changed
+
+- Include JavaScript card tests in the shared `make check` validation used locally and in GitHub Actions.
+- Include verified JavaScript test counts alongside Python tests and coverage in signed release notes.
+- No changes to runtime integration or card behavior.
+
 ## [1.0.6](https://github.com/minimicro34/ha-sauron/compare/v1.0.5...v1.0.6) - 2026-11-28
 
 ### Improved

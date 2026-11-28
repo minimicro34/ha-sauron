@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version tag (v1.0.5)"
+        description: "Version tag (v1.0.7)"
         required: true
         type: string
       prerelease:
@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
       - run: python -m pip install -e . pytest pytest-asyncio pytest-cov ruff
       - run: |
           set -o pipefail
@@ -103,14 +106,20 @@ jobs:
           notes = re.sub(r"(?m)^---\s*$|^\*\*Full Changelog:\*\*.*$", "", notes).strip()
           log = Path("quality.log").read_text()
           tests = re.findall(r"(\d+) passed\b", log)
+          js_tests = re.findall(r"(?m)^# tests (\d+)\s*$", log)
+          js_pass = re.findall(r"(?m)^# pass (\d+)\s*$", log)
+          js_fail = re.findall(r"(?m)^# fail (\d+)\s*$", log)
           coverage = re.findall(r"Total coverage:\s*(\d+(?:\.\d+)?)%", log)
           versions = re.findall(r"(?m)^## \[([^\]]+)\]", changelog)
           idx = versions.index(version)
           if not tests or not coverage or idx + 1 >= len(versions):
               raise SystemExit("Missing verified metrics or previous version")
+          if not js_tests or not js_pass or not js_fail or int(js_tests[-1]) == 0 or js_tests[-1] != js_pass[-1] or js_fail[-1] != "0":
+              raise SystemExit("Missing or unsuccessful JavaScript test metrics")
           previous = versions[idx + 1]
-          notes += (f"\n\n### Validation\n\n- Python: {tests[-1]} tests passed; coverage {coverage[-1]}%.\n"
-                    "- Quality: make check passed.\n\n---\n\n"
+          notes += (f"\n\n### Validation\n\n- **Automated tests:** {tests[-1]} Python tests passed with {float(coverage[-1]):.2f}% coverage.\n"
+                    f"- **Frontend tests:** {js_pass[-1]} JavaScript tests passed for the SAURon Card.\n"
+                    "- **Quality checks:** `make check` passed.\n\n---\n\n"
                     f"**Full Changelog:** https://github.com/minimicro34/ha-sauron/compare/v{previous}...{tag}\n")
           Path("release-notes.md").write_text(notes)
           PY
