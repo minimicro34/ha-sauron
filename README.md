@@ -23,7 +23,7 @@ It retrieves the consumption data exposed by the SAUR customer API and provides 
 
 ## Development validation
 
-Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 installed. This runs compilation, Ruff, Python tests with coverage and the JavaScript card tests. Run `make test-js` to validate the card separately.
+Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 installed. This runs compilation, Ruff formatting and lint, Mypy, Python tests with coverage and the JavaScript card tests. Run `make test-js` to validate the card separately.
 
 ## Features
 
