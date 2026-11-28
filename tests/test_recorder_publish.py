@@ -1,12 +1,13 @@
 """Recorder publication safety tests with isolated Home Assistant recorder stubs."""
 
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from custom_components.sauron.api.exceptions import SauronTransientError
 from custom_components.sauron.coordinator import SauronCoordinator
 
 
@@ -29,6 +30,13 @@ def _coordinator(anchor=None, running=True, payload=None, ledger=None):
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = entry
     coordinator.hass = hass
+    coordinator._recorder_retry_at = None
+    coordinator._recorder_failures = 0
+    coordinator._recorder_warning_emitted = False
+    coordinator._estimated_index_failures = 0
+    coordinator._estimated_index_warning_emitted = False
+    coordinator._normal_update_interval = timedelta(hours=1)
+    coordinator._startup_grace_until = datetime.now(UTC) - timedelta(minutes=1)
     coordinator._monthly_index_payloads = payload
     return coordinator, entry, hass
 
@@ -216,3 +224,36 @@ async def test_corrected_day_reimports_complete_cumulative_series() -> None:
     assert [row["sum"] for row in rows] == [1.1, 1.3]
     saved_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
     assert saved_data["_dated_statistics_daily_ledger"]["2026-10-11"] == 1.1
+
+
+@pytest.mark.asyncio
+async def test_recorder_backoff_and_recovery(caplog):
+    coordinator, _, hass = _coordinator()
+    fetch = AsyncMock(side_effect=SauronTransientError("HTTP 500:"))
+    coordinator._client = SimpleNamespace(async_get_monthly=fetch)
+    args = ("SUB001", date(2026, 10, 2), date(2026, 10, 3))
+    with caplog.at_level("DEBUG"):
+        await coordinator._async_refresh_recorder_history(*args)
+        assert coordinator.update_interval == timedelta(minutes=2)
+        await coordinator._async_refresh_recorder_history(*args)
+        assert fetch.await_count == 1
+        for minutes in (5, 10, 10):
+            coordinator._recorder_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+            await coordinator._async_refresh_recorder_history(*args)
+            assert coordinator.update_interval == timedelta(minutes=minutes)
+        assert coordinator._monthly_index_payloads is None
+        hass.config_entries.async_update_entry.assert_not_called()
+        coordinator._recorder_retry_at = datetime.now(UTC) - timedelta(seconds=1)
+        fetch.side_effect = None
+        fetch.return_value = {"consumptions": []}
+        await coordinator._async_refresh_recorder_history(*args)
+    assert coordinator._recorder_failures == 0
+    assert coordinator.update_interval == timedelta(hours=1)
+    assert sum(
+        record.levelname == "WARNING" and "SAUR Recorder history" in record.message
+        for record in caplog.records
+    ) == 1
+    assert any(
+        record.levelname == "INFO" and "SAUR Recorder history recovered" in record.message
+        for record in caplog.records
+    )
