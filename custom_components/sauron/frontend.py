@@ -25,11 +25,13 @@ async def async_register_card(hass: HomeAssistant) -> None:
     async with hass.data.setdefault(_LOCK_KEY, asyncio.Lock()):
         if not hass.data.get(_PATH_KEY):
             await hass.http.async_register_static_paths(
-                [StaticPathConfig(
-                    _CARD_PATH,
-                    str(Path(__file__).parent / "www" / "sauron-card.js"),
-                    False,
-                )]
+                [
+                    StaticPathConfig(
+                        _CARD_PATH,
+                        str(Path(__file__).parent / "www" / "sauron-card.js"),
+                        False,
+                    )
+                ]
             )
             hass.data[_PATH_KEY] = True
 
@@ -46,8 +48,7 @@ async def async_register_card(hass: HomeAssistant) -> None:
             await resources.async_load()
 
         matching = [
-            item for item in resources.async_items()
-            if urlsplit(item["url"]).path == _CARD_PATH
+            item for item in resources.async_items() if urlsplit(item["url"]).path == _CARD_PATH
         ]
         if matching:
             for item in matching:
