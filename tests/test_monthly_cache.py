@@ -57,9 +57,7 @@ async def test_failed_historical_fetch_is_not_cached():
     with pytest.raises(RuntimeError, match="HTTP 500"):
         await coordinator._async_monthly_cached("SUB001", 2026, 5)
     assert coordinator._monthly_cache == {}
-    assert await coordinator._async_monthly_cached("SUB001", 2026, 5) == {
-        "consumptions": []
-    }
+    assert await coordinator._async_monthly_cached("SUB001", 2026, 5) == {"consumptions": []}
     assert coordinator._client.async_get_monthly.await_count == 2
 
 
@@ -111,9 +109,7 @@ async def test_save_failure_preserves_fetched_month(error, caplog):
 async def test_invalid_saved_cache_ignored(saved, monkeypatch):
     coordinator = _coordinator()
     coordinator.hass = MagicMock()
-    coordinator.config_entry = SimpleNamespace(
-        entry_id="test", data={"subscription_id": "SUB001"}
-    )
+    coordinator.config_entry = SimpleNamespace(entry_id="test", data={"subscription_id": "SUB001"})
     coordinator._client.async_get_delivery_points = AsyncMock(return_value=[])
     store = SimpleNamespace(async_load=AsyncMock(return_value=saved))
     monkeypatch.setitem(
