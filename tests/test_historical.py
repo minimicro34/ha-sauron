@@ -24,8 +24,7 @@ from custom_components.sauron.historical import (
 def _payload(*items):
     return {
         "consumptions": [
-            {"rangeType": "Day", "startDate": day, "value": value}
-            for day, value in items
+            {"rangeType": "Day", "startDate": day, "value": value} for day, value in items
         ]
     }
 
@@ -92,18 +91,18 @@ def test_invalid_volume_is_rejected(value):
 
 def test_invalid_payload_is_rejected():
     with pytest.raises(ValueError, match="Invalid historical SAUR response"):
-        preview_monthly_payloads(
-            [{}], date(2023, 10, 20), date(2023, 10, 20)
-        )
+        preview_monthly_payloads([{}], date(2023, 10, 20), date(2023, 10, 20))
 
 
 def test_available_ranges_keep_missing_days_as_gaps():
     result = preview_monthly_payloads(
-        [_payload(
-            ("2023-10-20", 0.1),
-            ("2023-10-21", 0),
-            ("2023-10-23", 0.2),
-        )],
+        [
+            _payload(
+                ("2023-10-20", 0.1),
+                ("2023-10-21", 0),
+                ("2023-10-23", 0.2),
+            )
+        ],
         date(2023, 10, 20),
         date(2023, 10, 24),
     )
@@ -115,17 +114,13 @@ def test_available_ranges_keep_missing_days_as_gaps():
 
 
 def test_available_ranges_empty_when_no_readings():
-    result = preview_monthly_payloads(
-        [_payload()], date(2023, 10, 20), date(2023, 10, 21)
-    )
+    result = preview_monthly_payloads([_payload()], date(2023, 10, 20), date(2023, 10, 21))
     assert result.available_ranges == ()
 
 
 def test_non_mapping_payload_is_rejected():
     with pytest.raises(ValueError, match="Invalid historical SAUR response"):
-        preview_monthly_payloads(
-            [None], date(2023, 10, 20), date(2023, 10, 20)
-        )
+        preview_monthly_payloads([None], date(2023, 10, 20), date(2023, 10, 20))
 
 
 @pytest.mark.asyncio
@@ -139,9 +134,7 @@ async def test_service_preview_read_only(monkeypatch, fake_entry):
 
     fake_entry.data["subscription_id"] = "SUB001"
     client = AsyncMock()
-    client.async_get_monthly.return_value = _payload(
-        ("2023-10-20", 0.1), ("2023-10-21", 0)
-    )
+    client.async_get_monthly.return_value = _payload(("2023-10-20", 0.1), ("2023-10-21", 0))
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = client
@@ -149,11 +142,13 @@ async def test_service_preview_read_only(monkeypatch, fake_entry):
     before = dict(fake_entry.data)
     result = await _async_preview_historical(
         hass,
-        SimpleNamespace(data={
-            "entry_id": fake_entry.entry_id,
-            "start": "2023-10-20",
-            "end": "2023-10-22",
-        }),
+        SimpleNamespace(
+            data={
+                "entry_id": fake_entry.entry_id,
+                "start": "2023-10-20",
+                "end": "2023-10-22",
+            }
+        ),
     )
     assert result["read_only"] is True
     assert result["returned_days"] == 2
@@ -208,11 +203,13 @@ async def test_service_rejects_unknown_entry(monkeypatch):
     with pytest.raises(HomeAssistantError, match="Unknown"):
         await _async_preview_historical(
             SimpleNamespace(data={DOMAIN: {}}),
-            SimpleNamespace(data={
-                "entry_id": "unknown",
-                "start": "2023-10-20",
-                "end": "2023-10-21",
-            }),
+            SimpleNamespace(
+                data={
+                    "entry_id": "unknown",
+                    "start": "2023-10-20",
+                    "end": "2023-10-21",
+                }
+            ),
         )
 
 
@@ -229,17 +226,23 @@ def test_coverage_monthly_summary_and_ledger_overlap():
     assert result["returned_days"] == 2
     assert result["missing_days"] == ["2023-10-30", "2023-11-02"]
     assert result["ledger_overlap_days"] == 2
-    assert result["ledger_conflicts"]["2023-11-01"] == {
-        "existing": 0.2, "received": 0.3
-    }
+    assert result["ledger_conflicts"]["2023-11-01"] == {"existing": 0.2, "received": 0.3}
     assert result["months"] == [
         {
-            "month": "2023-10", "expected_days": 2, "returned_days": 1,
-            "missing_days": 1, "ledger_overlap_days": 1, "ledger_conflicts": 0,
+            "month": "2023-10",
+            "expected_days": 2,
+            "returned_days": 1,
+            "missing_days": 1,
+            "ledger_overlap_days": 1,
+            "ledger_conflicts": 0,
         },
         {
-            "month": "2023-11", "expected_days": 2, "returned_days": 1,
-            "missing_days": 1, "ledger_overlap_days": 1, "ledger_conflicts": 1,
+            "month": "2023-11",
+            "expected_days": 2,
+            "returned_days": 1,
+            "missing_days": 1,
+            "ledger_overlap_days": 1,
+            "ledger_conflicts": 1,
         },
     ]
     assert result["recorder_verified"] is False
@@ -268,11 +271,13 @@ async def test_coverage_action_fetches_two_months_without_mutation(monkeypatch, 
     before = dict(fake_entry.data)
     result = await _async_preview_historical_coverage(
         hass,
-        SimpleNamespace(data={
-            "entry_id": fake_entry.entry_id,
-            "start": "2023-10-31",
-            "end": "2023-11-01",
-        }),
+        SimpleNamespace(
+            data={
+                "entry_id": fake_entry.entry_id,
+                "start": "2023-10-31",
+                "end": "2023-11-01",
+            }
+        ),
     )
     assert result["complete"] is True
     assert result["returned_days"] == 2
@@ -369,9 +374,7 @@ def test_backfill_plan_rejects_missing_historical_boundary():
     )
     ledger = {"2026-05-29": 0.2}
     with pytest.raises(ValueError, match="exactly one day"):
-        plan_historical_backfill(
-            history, ledger, build_ledger_statistics(ledger, UTC), UTC
-        )
+        plan_historical_backfill(history, ledger, build_ledger_statistics(ledger, UTC), UTC)
 
 
 @pytest.mark.asyncio
@@ -393,12 +396,14 @@ async def test_import_rejects_missing_confirmation(monkeypatch, fake_entry):
     with pytest.raises(HomeAssistantError, match="confirm"):
         await _async_import_historical(
             hass,
-            SimpleNamespace(data={
-                "entry_id": fake_entry.entry_id,
-                "start": "2023-10-16",
-                "end": "2026-05-28",
-                "confirm": False,
-            }),
+            SimpleNamespace(
+                data={
+                    "entry_id": fake_entry.entry_id,
+                    "start": "2023-10-16",
+                    "end": "2026-05-28",
+                    "confirm": False,
+                }
+            ),
         )
     coordinator._client.async_get_monthly.assert_not_awaited()
 
@@ -427,16 +432,12 @@ def test_backfill_plan_rejects_incomplete_history():
     )
     ledger = {"2026-05-29": 0.2}
     with pytest.raises(ValueError, match="Incomplete historical"):
-        plan_historical_backfill(
-            history, ledger, build_ledger_statistics(ledger, UTC), UTC
-        )
+        plan_historical_backfill(history, ledger, build_ledger_statistics(ledger, UTC), UTC)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tamper", [False, True])
-async def test_manual_import_queues_only_after_recorder_preflight(
-    monkeypatch, fake_entry, tamper
-):
+async def test_manual_import_queues_only_after_recorder_preflight(monkeypatch, fake_entry, tamper):
     from unittest.mock import Mock
 
     from custom_components.sauron import _async_import_historical
@@ -458,16 +459,12 @@ async def test_manual_import_queues_only_after_recorder_preflight(
     recorder_stats = types.ModuleType("homeassistant.components.recorder.statistics")
     recorder_stats.async_add_external_statistics = Mock()
     recorder_stats.statistics_during_period = Mock()
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder.statistics", recorder_stats
-    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", recorder_stats)
 
     fake_entry.data["subscription_id"] = "SUB001"
     fake_entry.data["_dated_statistics_daily_ledger"] = {"2026-05-29": 0.2}
     client = AsyncMock()
-    client.async_get_monthly.return_value = _payload(
-        ("2026-05-27", 0.1), ("2026-05-28", 0.4)
-    )
+    client.async_get_monthly.return_value = _payload(("2026-05-27", 0.1), ("2026-05-28", 0.4))
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = client
@@ -486,9 +483,7 @@ async def test_manual_import_queues_only_after_recorder_preflight(
     recorder_module.get_instance = lambda _hass: SimpleNamespace(
         async_add_executor_job=executor_job
     )
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder", recorder_module
-    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
     recorder_stats.statistics_during_period.return_value = {
         f"sauron:daily_water_{fake_entry.entry_id.lower()}": recorded
     }
@@ -499,12 +494,14 @@ async def test_manual_import_queues_only_after_recorder_preflight(
         config_entries=SimpleNamespace(async_update_entry=update_entry),
         async_add_executor_job=executor_job,
     )
-    call = SimpleNamespace(data={
-        "entry_id": fake_entry.entry_id,
-        "start": "2026-05-27",
-        "end": "2026-05-28",
-        "confirm": True,
-    })
+    call = SimpleNamespace(
+        data={
+            "entry_id": fake_entry.entry_id,
+            "start": "2026-05-27",
+            "end": "2026-05-28",
+            "confirm": True,
+        }
+    )
     if tamper:
         with pytest.raises(HomeAssistantError, match="Recorder sum"):
             await _async_import_historical(hass, call)
@@ -552,24 +549,18 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
     monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     models = types.ModuleType("homeassistant.components.recorder.models.statistics")
     models.StatisticMeanType = SimpleNamespace(NONE="none")
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder.models.statistics", models
-    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.models.statistics", models)
     stats = types.ModuleType("homeassistant.components.recorder.statistics")
     stats.async_add_external_statistics = Mock()
     stats.statistics_during_period = Mock()
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder.statistics", stats
-    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", stats)
     fake_entry.data["subscription_id"] = "SUB001"
     ledger = {"2026-05-29": 0.2}
     fake_entry.data["_dated_statistics_daily_ledger"] = ledger
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = AsyncMock()
-    coordinator._client.async_get_monthly.return_value = _payload(
-        ("2026-05-28", 0.4)
-    )
+    coordinator._client.async_get_monthly.return_value = _payload(("2026-05-28", 0.4))
     statistic_id = f"sauron:daily_water_{fake_entry.entry_id.lower()}"
     recorded = [
         {"start": row["start"].timestamp(), "state": row["state"], "sum": row["sum"]}
@@ -578,16 +569,12 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
     if case == "no_recorder":
         recorded = []
     if case == "already_imported":
-        recorded.insert(
-            0, {**recorded[0], "start": recorded[0]["start"] - 86400}
-        )
+        recorded.insert(0, {**recorded[0], "start": recorded[0]["start"] - 86400})
     recorder_module = types.ModuleType("homeassistant.components.recorder")
     recorder_module.get_instance = lambda _hass: SimpleNamespace(
         async_add_executor_job=executor_job
     )
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder", recorder_module
-    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
     stats.statistics_during_period.return_value = {statistic_id: recorded}
     update_entry = Mock()
 
@@ -623,9 +610,7 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
         original = coordinator._client.async_get_monthly
 
         async def change_ledger(*args):
-            fake_entry.data["_dated_statistics_daily_ledger"] = {
-                **ledger, "2026-05-30": 0.1
-            }
+            fake_entry.data["_dated_statistics_daily_ledger"] = {**ledger, "2026-05-30": 0.1}
             return await original(*args)
 
         coordinator._client.async_get_monthly = change_ledger
@@ -649,9 +634,7 @@ async def test_fetch_rejects_reversed_dates_before_api_call():
 
     client = SimpleNamespace(async_get_monthly=AsyncMock())
     with pytest.raises(ValueError, match="start must not exceed"):
-        await fetch_historical_preview(
-            client, "subscription", date(2026, 5, 29), date(2026, 5, 28)
-        )
+        await fetch_historical_preview(client, "subscription", date(2026, 5, 29), date(2026, 5, 28))
     client.async_get_monthly.assert_not_awaited()
 
 
@@ -664,9 +647,7 @@ def test_preview_ignores_monthly_and_out_of_range_readings():
             {"rangeType": "Day", "startDate": "2026-05-29", "value": 0.7},
         ]
     }
-    result = preview_monthly_payloads(
-        [payload], date(2026, 5, 28), date(2026, 5, 28)
-    )
+    result = preview_monthly_payloads([payload], date(2026, 5, 28), date(2026, 5, 28))
     assert result.values == {"2026-05-28": 0.4}
 
 
@@ -697,9 +678,7 @@ def test_preview_rejects_malformed_day(reading):
         ("coverage", "invalid_ledger", "Invalid persisted"),
     ],
 )
-async def test_read_only_services_fail_closed(
-    monkeypatch, fake_entry, action, case, expected
-):
+async def test_read_only_services_fail_closed(monkeypatch, fake_entry, action, case, expected):
     errors = types.ModuleType("homeassistant.exceptions")
 
     class HomeAssistantError(Exception):
@@ -717,17 +696,18 @@ async def test_read_only_services_fail_closed(
     if case == "invalid_ledger":
         fake_entry.data["_dated_statistics_daily_ledger"] = ["invalid"]
     service = (
-        _async_preview_historical if action == "preview"
-        else _async_preview_historical_coverage
+        _async_preview_historical if action == "preview" else _async_preview_historical_coverage
     )
     with pytest.raises(HomeAssistantError, match=expected):
         await service(
             hass,
-            SimpleNamespace(data={
-                "entry_id": fake_entry.entry_id,
-                "start": "2026-05-28",
-                "end": "2026-05-28",
-            }),
+            SimpleNamespace(
+                data={
+                    "entry_id": fake_entry.entry_id,
+                    "start": "2026-05-28",
+                    "end": "2026-05-28",
+                }
+            ),
         )
     if case != "api_error":
         coordinator._client.async_get_monthly.assert_not_awaited()
@@ -742,7 +722,8 @@ def test_positive_baseline_repair_preserves_daily_consumption():
 
     preview = preview_monthly_payloads(
         [_payload(("2026-05-27", 0.4), ("2026-05-28", 0.6))],
-        date(2026, 5, 27), date(2026, 5, 28),
+        date(2026, 5, 27),
+        date(2026, 5, 28),
     )
     ledger = {"2026-05-29": 0.2, "2026-05-30": 0.3}
     existing = build_ledger_statistics(ledger, ZoneInfo("Europe/Paris"))
@@ -788,9 +769,9 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
     errors.HomeAssistantError = HomeAssistantError
     monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
 
-    historical = build_ledger_statistics({
-        "2026-05-27": 0.4, "2026-05-28": 0.6
-    }, ZoneInfo("Europe/Paris"))
+    historical = build_ledger_statistics(
+        {"2026-05-27": 0.4, "2026-05-28": 0.6}, ZoneInfo("Europe/Paris")
+    )
     for row in historical:
         row["sum"] -= 1.0
     ledger = {"2026-05-29": 0.2, "2026-05-30": 0.3}
@@ -801,13 +782,17 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
     ]
     fake_entry.data["_dated_statistics_daily_ledger"] = ledger
     fake_entry.data["_historical_import_backup"] = {
-        "start": "2026-05-27", "end": "2026-05-28",
-        "historical_total_m3": 1.0, "status": "queued",
+        "start": "2026-05-27",
+        "end": "2026-05-28",
+        "historical_total_m3": 1.0,
+        "status": "queued",
     }
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
+
     async def executor_job(func):
         return func()
+
     adjust = Mock()
     recorder_module = types.ModuleType("homeassistant.components.recorder")
     recorder_module.get_instance = lambda _hass: SimpleNamespace(
@@ -835,9 +820,10 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
         assert result["status"] == "queued"
         adjust.assert_called_once()
         assert adjust.call_args.args[2:] == (1.0, "m³")
-        assert update_entry.call_args.kwargs["data"][
-            "_historical_baseline_repair"
-        ]["status"] == "pending"
+        assert (
+            update_entry.call_args.kwargs["data"]["_historical_baseline_repair"]["status"]
+            == "pending"
+        )
         # Simulate Recorder completing its queued adjustment and persisting the
         # pending marker, then verify without ever queueing a second write.
         fake_entry.data.update(update_entry.call_args.kwargs["data"])
@@ -851,9 +837,10 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
             hass, SimpleNamespace(data={"entry_id": fake_entry.entry_id})
         )
         assert result["status"] == "verified"
-        assert update_entry.call_args.kwargs["data"][
-            "_historical_baseline_repair"
-        ]["status"] == "verified"
+        assert (
+            update_entry.call_args.kwargs["data"]["_historical_baseline_repair"]["status"]
+            == "verified"
+        )
         adjust.assert_called_once()
     else:
         assert result["status"] == "ready"
@@ -881,9 +868,7 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
         "partial_existing_sum",
     ],
 )
-async def test_positive_import_verification_waits_for_recorder(
-    monkeypatch, fake_entry, case
-):
+async def test_positive_import_verification_waits_for_recorder(monkeypatch, fake_entry, case):
     from unittest.mock import Mock
 
     from custom_components.sauron import _async_repair_historical_baseline
@@ -927,15 +912,17 @@ async def test_positive_import_verification_waits_for_recorder(
         {"start": row["start"].timestamp(), "state": row["state"], "sum": row["sum"]}
         for row in [*history, *existing]
     ]
-    fake_entry.data["_dated_statistics_daily_ledger"] = {
-        "2026-05-29": 0.2, "2026-05-30": 0.3
-    }
+    fake_entry.data["_dated_statistics_daily_ledger"] = {"2026-05-29": 0.2, "2026-05-30": 0.3}
     fake_entry.data["_historical_import_backup"] = {
-        "start": "2026-05-27", "end": "2026-05-28",
-        "historical_total_m3": 1.0, "status": "queued_positive",
+        "start": "2026-05-27",
+        "end": "2026-05-28",
+        "historical_total_m3": 1.0,
+        "status": "queued_positive",
     }
     fake_entry.data["_historical_baseline_repair"] = {
-        "status": "pending", "offset_m3": 1.0, "source": "positive_import"
+        "status": "pending",
+        "offset_m3": 1.0,
+        "source": "positive_import",
     }
     if case == "already_verified":
         fake_entry.data["_historical_baseline_repair"]["status"] = "verified"
@@ -973,9 +960,10 @@ async def test_positive_import_verification_waits_for_recorder(
         assert result["status"] == "verified"
         assert result["offset_m3"] == 1.0
         if case == "complete":
-            assert update_entry.call_args.kwargs["data"][
-                "_historical_baseline_repair"
-            ]["status"] == "verified"
+            assert (
+                update_entry.call_args.kwargs["data"]["_historical_baseline_repair"]["status"]
+                == "verified"
+            )
         else:
             update_entry.assert_not_called()
     else:
@@ -1034,7 +1022,9 @@ async def test_repair_rejects_invalid_persisted_state_before_recorder(
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     fake_entry.data["_historical_import_backup"] = {
-        "status": "queued", "start": "2026-05-27", "end": "2026-05-28"
+        "status": "queued",
+        "start": "2026-05-27",
+        "end": "2026-05-28",
     }
     fake_entry.data["_dated_statistics_daily_ledger"] = {"2026-05-29": 0.2}
     hass = SimpleNamespace(data={DOMAIN: {fake_entry.entry_id: coordinator}})
@@ -1082,9 +1072,7 @@ async def test_historical_fetch_retries_transient_failures_without_partial_previ
         assert result.values == {"2026-05-28": 0.4}
     else:
         with pytest.raises(SauronTransientError):
-            await fetch_historical_preview(
-                client, "SUB001", date(2026, 5, 28), date(2026, 5, 28)
-            )
+            await fetch_historical_preview(client, "SUB001", date(2026, 5, 28), date(2026, 5, 28))
     assert client.async_get_monthly.await_count == 3
     assert [call.args for call in sleep.await_args_list] == [(1,), (2,)]
 
