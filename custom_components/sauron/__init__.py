@@ -345,7 +345,7 @@ async def _async_repair_historical_baseline(hass: HomeAssistant, call: Any) -> d
                 None,
                 {"state", "sum"},
             )
-            return list(data.get(statistic_id, []))
+            return [dict(row) for row in data.get(statistic_id, [])]
 
         raw = await recorder.get_instance(hass).async_add_executor_job(_read_recorder)
         rows: list[dict[str, Any]] = [
