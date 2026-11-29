@@ -180,3 +180,41 @@ class TestEndpointWrappers:
         await client.async_get_yearly("SUB001", 2026)
 
         assert session.get.call_args.kwargs["params"] == {"year": 2026}
+
+
+
+@pytest.mark.parametrize("with_cached_token", [False, True])
+@pytest.mark.parametrize("failure", ["http_503", "timeout", "connection"])
+async def test_authentication_outage_is_transient(with_cached_token, failure) -> None:
+    session = MagicMock()
+    session.get.return_value = _response(401, {})
+    if failure == "http_503":
+        session.post.return_value = _response(503, "maintenance")
+    elif failure == "timeout":
+        session.post.side_effect = TimeoutError("slow authentication")
+    else:
+        session.post.side_effect = aiohttp.ClientConnectionError("reset")
+    client = SauronApiClient(
+        session, "u", "p", initial_token=_valid_token() if with_cached_token else None
+    )
+
+    with pytest.raises(SauronTransientError):
+        await client.async_get_meter_last_index("SUB001")
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_fresh_token_rejection_keeps_api_logging_at_debug(status, caplog) -> None:
+    session = MagicMock()
+    session.post.return_value = _response(
+        200, {"token": {"access_token": "fresh"}, "clientId": "C", "defaultSectionId": "S"}
+    )
+    session.get.side_effect = [_response(401, {}), _response(status, {})]
+    client = _client(session)
+    caplog.set_level("DEBUG", logger="custom_components.sauron.api.client")
+
+    with pytest.raises(SauronTransientError, match=f"last rejected fresh token.*HTTP {status}"):
+        await client.async_get_meter_last_index("SUB001")
+    assert client._cache is not None
+    assert client._cache.access_token == "fresh"
+    assert "treating as transient rather than requesting reauthentication" in caplog.text
+    assert not any(record.levelno >= 30 for record in caplog.records)

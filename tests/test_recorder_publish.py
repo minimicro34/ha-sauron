@@ -34,6 +34,7 @@ def _coordinator(anchor=None, running=True, payload=None, ledger=None):
     coordinator._recorder_failures = 0
     coordinator._recorder_warning_emitted = False
     coordinator._estimated_index_failures = 0
+    coordinator._primary_failures = 0
     coordinator._estimated_index_warning_emitted = False
     coordinator._normal_update_interval = timedelta(hours=1)
     coordinator._startup_grace_until = datetime.now(UTC) - timedelta(minutes=1)

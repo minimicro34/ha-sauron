@@ -146,7 +146,14 @@ class SauronApiClient:
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         """GET with automatic token refresh on 401/403."""
-        token = await self._ensure_token()
+        try:
+            token = await self._ensure_token()
+        except SauronApiError as err:
+            if 500 <= err.status < 600:
+                raise SauronTransientError(f"Auth endpoint temporarily unavailable: {err}") from err
+            raise
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise SauronTransientError(f"Network error during authentication: {err}") from err
         status, body = await self._do_get(path, token, params)
 
         if status not in (401, 403):
@@ -160,6 +167,8 @@ class SauronApiClient:
             raise
         except SauronApiError as err:
             raise SauronTransientError(f"Auth refresh failed: {err}") from err
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise SauronTransientError(f"Network error during auth refresh: {err}") from err
 
         assert self._cache is not None
         status2, body2 = await self._do_get(path, self._cache.access_token, params)
@@ -167,13 +176,17 @@ class SauronApiClient:
             # Authentication succeeded; an endpoint-specific rejection is not
             # evidence that the stored account credentials are invalid.
             # Keep the fresh token and retry this request on the next poll.
-            _LOGGER.warning(
+            endpoint = path.split("/")[-1]
+            _LOGGER.debug(
                 "SAUR endpoint %s rejected freshly authenticated token (HTTP %d); "
                 "treating as transient rather than requesting reauthentication",
-                path.split("/")[-1],
+                endpoint,
                 status2,
             )
-            raise SauronTransientError(f"SAUR endpoint rejected fresh token (HTTP {status2})")
+            raise SauronTransientError(
+                f"SAUR endpoint {endpoint} rejected fresh token (HTTP {status2}); "
+                "reauthentication not required"
+            )
         return body2
 
     async def _do_get(

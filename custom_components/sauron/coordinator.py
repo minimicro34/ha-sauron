@@ -38,6 +38,27 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 _ESTIMATED_INDEX_RETRY_MINUTES = (2, 5, 10)
 _STARTUP_GRACE_PERIOD = timedelta(minutes=5)
+_PRIMARY_ERROR_AFTER = timedelta(hours=1)
+
+
+class _TransientPrimaryUpdateFailed(UpdateFailed):
+    """Runtime primary failure already reported by SAURon."""
+
+
+class _PrimaryPollingLogFilter(logging.Filter):
+    """Suppress only the native duplicate of a reported primary failure."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (
+            record.levelno == logging.ERROR
+            and isinstance(record.args, tuple)
+            and any(isinstance(arg, _TransientPrimaryUpdateFailed) for arg in record.args)
+        )
+
+
+# The coordinator passes this integration-specific logger to Home Assistant.
+# Keep native failure/availability handling, without emitting its duplicate ERROR.
+_LOGGER.addFilter(_PrimaryPollingLogFilter())
 
 
 class SauronCoordinator(DataUpdateCoordinator[SauronData]):
@@ -58,6 +79,10 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         )
         self._client = client
         self._normal_update_interval = normal_interval
+        self._primary_failures = 0
+        self._primary_outage_since: datetime | None = None
+        self._primary_warning_emitted = False
+        self._primary_error_emitted = False
         self._estimated_index_failures = 0
         self._recorder_failures = 0
         self._recorder_warning_emitted = False
@@ -157,16 +182,20 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
         try:
             raw_index = await self._client.async_get_meter_last_index(subscription_id)
         except SauronAuthError as err:
+            self._primary_nontransient_failure(subscription_id, err)
             raise ConfigEntryAuthFailed from err
         except SauronTransientError as err:
-            raise UpdateFailed(f"SAUR API transient error: {err}") from err
+            raise self._primary_transient_failure(subscription_id, err) from err
         except SauronNoDataError as err:
+            self._primary_nontransient_failure(subscription_id, err)
             _LOGGER.warning("Unexpected SAUR payload for %s: %s", subscription_id, err)
             raise UpdateFailed(f"SAUR payload error: {err}") from err
         except Exception as err:
+            self._primary_nontransient_failure(subscription_id, err)
             raise UpdateFailed(f"SAUR API error: {err}") from err
 
         data = _parse_last_index(subscription_id, raw_index, now, self._meter_info)
+        self._primary_recovered(subscription_id)
         estimated_index_m3 = await self._async_estimated_index(
             subscription_id, data.latest_reading, yesterday
         )
@@ -543,8 +572,80 @@ class SauronCoordinator(DataUpdateCoordinator[SauronData]):
             self._estimated_index_warning_emitted = False
         self._sync_retry_interval()
 
+    def _primary_transient_failure(
+        self, subscription_id: str, err: SauronTransientError
+    ) -> UpdateFailed:
+        """Back off the mandatory endpoint without inventing a successful poll."""
+        now = datetime.now(UTC)
+        self._primary_failures += 1
+        if self._primary_outage_since is None:
+            self._primary_outage_since = now
+        index = min(self._primary_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)
+        minutes = _ESTIMATED_INDEX_RETRY_MINUTES[index]
+        self._sync_retry_interval()
+
+        if self.data is None:
+            # First setup has no usable snapshot. HA owns config-entry retry and logging.
+            return UpdateFailed(f"SAUR API transient error: {err}")
+
+        level = logging.DEBUG
+        if (
+            now - self._primary_outage_since >= _PRIMARY_ERROR_AFTER
+            and not self._primary_error_emitted
+        ):
+            self._primary_error_emitted = True
+            level = logging.ERROR
+        elif now >= self._startup_grace_until and not self._primary_warning_emitted:
+            self._primary_warning_emitted = True
+            level = logging.WARNING
+
+        _LOGGER.log(
+            level,
+            "SAUR endpoint 'last' %s for %s (attempt %d): %s. "
+            "Keeping previous data; retrying in %d minutes",
+            "temporarily unavailable" if level == logging.WARNING else "still unavailable",
+            subscription_id,
+            self._primary_failures,
+            err,
+            minutes,
+        )
+        return _TransientPrimaryUpdateFailed(
+            f"SAUR API transient error: {err}; retrying in {minutes} minutes"
+        )
+
+    def _primary_nontransient_failure(self, subscription_id: str, err: Exception) -> None:
+        """Report a new fatal failure even if HA already considers the poll failed."""
+        if (
+            self._primary_failures
+            and not self.last_update_success
+            and not self._primary_error_emitted
+        ):
+            self._primary_error_emitted = True
+            _LOGGER.error("SAUR endpoint 'last' failed for %s: %s", subscription_id, err)
+
+    def _primary_recovered(self, subscription_id: str) -> None:
+        """Clear primary backoff; HA reports full coordinator recovery at INFO."""
+        if not self._primary_failures:
+            return
+        _LOGGER.debug(
+            "SAUR endpoint 'last' recovered for %s after %d failed attempt(s)",
+            subscription_id,
+            self._primary_failures,
+        )
+        self._primary_failures = 0
+        self._primary_outage_since = None
+        self._primary_warning_emitted = False
+        self._primary_error_emitted = False
+        self._sync_retry_interval()
+
     def _sync_retry_interval(self) -> None:
-        """Keep the coordinator scheduled while either data path needs a retry."""
+        """Schedule retries without letting blocked secondary paths cause a busy loop."""
+        if self._primary_failures:
+            index = min(self._primary_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)
+            # No enrichment can run until the mandatory endpoint succeeds. In
+            # particular, an overdue Recorder deadline must not force 1-second polls.
+            self.update_interval = timedelta(minutes=_ESTIMATED_INDEX_RETRY_MINUTES[index])
+            return
         intervals = [self._normal_update_interval]
         if self._estimated_index_failures:
             index = min(self._estimated_index_failures - 1, len(_ESTIMATED_INDEX_RETRY_MINUTES) - 1)

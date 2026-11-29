@@ -67,6 +67,8 @@ class TestExceptionMappingPrimary:
         coordinator = _make_coordinator(client)
         with pytest.raises(UpdateFailed):
             await coordinator._async_update_data()
+        assert coordinator.data is None
+        assert coordinator.update_interval == timedelta(minutes=2)
 
 
 class TestExceptionMappingMonthlyEnrichment:
@@ -271,3 +273,159 @@ def test_recorder_startup_grace(caplog):
     coordinator._recorder_transient_failure(error)
     assert coordinator._recorder_warning_emitted
     assert sum(record.levelno == logging.WARNING for record in caplog.records) == 1
+
+
+
+class TestPrimaryBackoff:
+    """The mandatory endpoint retries independently without fake successful data."""
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "SAUR endpoint last rejected fresh token (HTTP 401)",
+            "SAUR endpoint last rejected fresh token (HTTP 403)",
+            "HTTP 503: unavailable",
+            "Network error: timeout",
+        ],
+    )
+    async def test_backoff_preserves_snapshot_and_warns_once(
+        self, mock_saur_data, caplog, message
+    ) -> None:
+        caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
+        client = AsyncMock()
+        client.async_get_meter_last_index.side_effect = SauronTransientError(message)
+        coordinator = _make_coordinator(client)
+        coordinator.data = mock_saur_data
+        coordinator._startup_grace_until = datetime.now(UTC) - timedelta(seconds=1)
+
+        for minutes in (2, 5, 10, 10):
+            with pytest.raises(UpdateFailed, match=f"retrying in {minutes} minutes"):
+                await coordinator._async_update_data()
+            assert coordinator.update_interval == timedelta(minutes=minutes)
+            assert coordinator.data is mock_saur_data
+            assert (
+                coordinator.data.latest_reading.fetched_at
+                == mock_saur_data.latest_reading.fetched_at
+            )
+
+        client.async_get_monthly.assert_not_awaited()
+        client.async_get_yearly.assert_not_awaited()
+        warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        assert "retrying in 2 minutes" in warnings[0].getMessage()
+        assert not any(record.levelno >= logging.ERROR for record in caplog.records)
+
+    async def test_native_failure_and_recovery_without_duplicate_error(
+        self, mock_saur_data, caplog
+    ) -> None:
+        caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
+        client = AsyncMock()
+        client.async_get_meter_last_index.side_effect = [
+            SauronTransientError("HTTP 401: fresh token rejected"),
+            _ok_index_payload(),
+        ]
+        client.async_get_monthly.return_value = {"consumptions": []}
+        client.async_get_yearly.return_value = {"consumptions": []}
+        coordinator = _make_coordinator(client)
+        coordinator.data = mock_saur_data
+        coordinator._startup_grace_until = datetime.now(UTC) - timedelta(seconds=1)
+        coordinator._async_estimated_index = AsyncMock(return_value=100.0)
+        coordinator._async_refresh_recorder_history = AsyncMock()
+        coordinator._publish_dated_statistics = AsyncMock()
+
+        await coordinator.async_refresh()
+        assert not coordinator.last_update_success
+        assert coordinator.data is mock_saur_data
+        assert coordinator.update_interval == timedelta(minutes=2)
+        coordinator._async_refresh_recorder_history.assert_not_awaited()
+        coordinator._publish_dated_statistics.assert_not_awaited()
+        assert sum(record.levelno == logging.WARNING for record in caplog.records) == 1
+        assert not any(record.levelno >= logging.ERROR for record in caplog.records)
+
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success
+        assert coordinator.data.latest_reading.value_m3 == 100.0
+        assert (
+            coordinator.data.latest_reading.fetched_at > mock_saur_data.latest_reading.fetched_at
+        )
+        assert coordinator._primary_failures == 0
+        assert coordinator.update_interval == coordinator._normal_update_interval
+        assert sum(
+            record.levelno == logging.INFO and "data recovered" in record.getMessage()
+            for record in caplog.records
+        ) == 1
+
+    def test_primary_backoff_takes_precedence_over_overdue_secondary_paths(
+        self, mock_saur_data
+    ) -> None:
+        coordinator = _make_coordinator(AsyncMock())
+        coordinator.data = mock_saur_data
+        error = SauronTransientError("HTTP 503: unavailable")
+        coordinator._estimated_index_transient_failure("SUB001", 2026, 6, error)
+        coordinator._recorder_transient_failure(error)
+        coordinator._recorder_retry_at = datetime.now(UTC) - timedelta(seconds=10)
+        recorder_deadline = coordinator._recorder_retry_at
+
+        for minutes in (2, 5, 10, 10):
+            coordinator._primary_transient_failure("SUB001", error)
+            assert coordinator.update_interval == timedelta(minutes=minutes)
+            assert coordinator._estimated_index_failures == 1
+            assert coordinator._recorder_failures == 1
+            assert coordinator._recorder_retry_at == recorder_deadline
+
+        coordinator._primary_recovered("SUB001")
+        assert coordinator._primary_failures == 0
+        assert coordinator._recorder_retry_at == recorder_deadline
+        assert coordinator.update_interval == timedelta(seconds=1)
+
+        coordinator._recorder_recovered()
+        assert coordinator.update_interval == timedelta(minutes=2)
+        coordinator._estimated_index_recovered("SUB001")
+        assert coordinator.update_interval == coordinator._normal_update_interval
+
+    def test_startup_grace_escalation_and_new_incident(self, mock_saur_data, caplog) -> None:
+        coordinator = _make_coordinator(AsyncMock())
+        coordinator.data = mock_saur_data
+        caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
+        error = SauronTransientError("HTTP 503: unavailable")
+
+        coordinator._primary_transient_failure("SUB001", error)
+        assert not any(record.levelno >= logging.WARNING for record in caplog.records)
+        coordinator._startup_grace_until = datetime.now(UTC) - timedelta(seconds=1)
+        coordinator._primary_transient_failure("SUB001", error)
+        coordinator._primary_outage_since = datetime.now(UTC) - timedelta(hours=1)
+        coordinator._primary_transient_failure("SUB001", error)
+        coordinator._primary_transient_failure("SUB001", error)
+        assert sum(record.levelno == logging.WARNING for record in caplog.records) == 1
+        assert sum(record.levelno == logging.ERROR for record in caplog.records) == 1
+
+        coordinator._primary_recovered("SUB001")
+        assert coordinator._primary_outage_since is None
+        coordinator._primary_transient_failure("SUB001", error)
+        assert sum(record.levelno == logging.WARNING for record in caplog.records) == 2
+
+    async def test_real_auth_failure_after_transient_still_requests_reauth(
+        self, mock_saur_data, caplog
+    ) -> None:
+        caplog.set_level(logging.WARNING, logger="custom_components.sauron.coordinator")
+        client = AsyncMock()
+        client.async_get_meter_last_index.side_effect = [
+            SauronTransientError("HTTP 503: unavailable"),
+            SauronAuthError("Invalid SAUR credentials"),
+        ]
+        coordinator = _make_coordinator(client)
+        coordinator.data = mock_saur_data
+        coordinator._startup_grace_until = datetime.now(UTC) - timedelta(seconds=1)
+
+        await coordinator.async_refresh()
+        assert not coordinator.last_update_success
+        with pytest.raises(ConfigEntryAuthFailed):
+            await coordinator._async_update_data()
+        assert sum(record.levelno == logging.ERROR for record in caplog.records) == 1
+        assert "Invalid SAUR credentials" in caplog.text
+
+    def test_log_filter_does_not_hide_unrelated_native_errors(self, caplog) -> None:
+        logger = logging.getLogger("custom_components.sauron.coordinator")
+        caplog.set_level(logging.ERROR, logger=logger.name)
+        logger.error("Error fetching %s data: %s", "SAURon", UpdateFailed("invalid payload"))
+        assert "invalid payload" in caplog.text
