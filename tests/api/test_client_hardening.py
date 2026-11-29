@@ -182,7 +182,6 @@ class TestEndpointWrappers:
         assert session.get.call_args.kwargs["params"] == {"year": 2026}
 
 
-
 @pytest.mark.parametrize("with_cached_token", [False, True])
 @pytest.mark.parametrize("failure", ["http_503", "timeout", "connection"])
 async def test_authentication_outage_is_transient(with_cached_token, failure) -> None:

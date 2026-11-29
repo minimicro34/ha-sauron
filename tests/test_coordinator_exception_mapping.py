@@ -275,7 +275,6 @@ def test_recorder_startup_grace(caplog):
     assert sum(record.levelno == logging.WARNING for record in caplog.records) == 1
 
 
-
 class TestPrimaryBackoff:
     """The mandatory endpoint retries independently without fake successful data."""
 
@@ -315,7 +314,7 @@ class TestPrimaryBackoff:
         assert "retrying in 2 minutes" in warnings[0].getMessage()
         assert not any(record.levelno >= logging.ERROR for record in caplog.records)
 
-    async def test_native_failure_and_recovery_without_duplicate_error(
+    async def test_simulated_native_failure_and_recovery_without_duplicate_error(
         self, mock_saur_data, caplog
     ) -> None:
         caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
@@ -335,6 +334,8 @@ class TestPrimaryBackoff:
 
         await coordinator.async_refresh()
         assert not coordinator.last_update_success
+        assert isinstance(coordinator.last_exception, UpdateFailed)
+        assert not isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
         assert coordinator.data is mock_saur_data
         assert coordinator.update_interval == timedelta(minutes=2)
         coordinator._async_refresh_recorder_history.assert_not_awaited()
@@ -345,15 +346,16 @@ class TestPrimaryBackoff:
         await coordinator.async_refresh()
         assert coordinator.last_update_success
         assert coordinator.data.latest_reading.value_m3 == 100.0
-        assert (
-            coordinator.data.latest_reading.fetched_at > mock_saur_data.latest_reading.fetched_at
-        )
+        assert coordinator.data.latest_reading.fetched_at > mock_saur_data.latest_reading.fetched_at
         assert coordinator._primary_failures == 0
         assert coordinator.update_interval == coordinator._normal_update_interval
-        assert sum(
-            record.levelno == logging.INFO and "data recovered" in record.getMessage()
-            for record in caplog.records
-        ) == 1
+        assert (
+            sum(
+                record.levelno == logging.INFO and "data recovered" in record.getMessage()
+                for record in caplog.records
+            )
+            == 1
+        )
 
     def test_primary_backoff_takes_precedence_over_overdue_secondary_paths(
         self, mock_saur_data
