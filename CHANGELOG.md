@@ -11,6 +11,25 @@ Release validation metrics are generated from the actual GitHub Actions run by t
 
 ## [Unreleased]
 
+## [1.0.8](https://github.com/minimicro34/ha-sauron/compare/v1.0.7...v1.0.8) - 2026-11-29
+
+### Improved
+
+- Add a dedicated retry backoff for the mandatory physical meter index endpoint (`last`): 2, 5 and then 10 minutes, repeating every 10 minutes until recovery.
+- Preserve the last valid data snapshot and successful-poll timestamp during transient primary endpoint failures, while retaining Home Assistant's native failed-update and entity availability handling.
+- Coordinate primary, estimated-index and Recorder retries without allowing overdue secondary retries to trigger rapid polling while the primary endpoint is unavailable.
+- Apply a five-minute startup logging grace period, one warning per primary outage, debug-level subsequent attempts, a single error escalation for outages lasting at least one hour, and Home Assistant's informational recovery message.
+
+### Fixed
+
+- Avoid duplicate API-client warnings and native coordinator errors for already-reported transient primary polling failures, without hiding unrelated failures.
+- Treat network errors during authentication or token refresh, and HTTP 5xx responses during initial token acquisition, as transient failures. A data endpoint rejecting a freshly authenticated token with HTTP 401/403 does not require user reauthentication.
+
+### Added
+
+- Regression tests for primary retry progression, snapshot preservation, logging and escalation, authentication failure classification, and interaction with the existing estimated-index and Recorder retry mechanisms.
+- Extend the lightweight Home Assistant test stub to model failed refresh and recovery logging with distinct authentication and update-failure exceptions.
+
 ## [1.0.7](https://github.com/minimicro34/ha-sauron/compare/v1.0.6...v1.0.7) - 2026-11-28
 
 ### Changed

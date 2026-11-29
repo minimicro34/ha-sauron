@@ -57,11 +57,12 @@ Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 i
 - **Energy Dashboard compatible** — automatic dated Recorder statistics provide historical daily water consumption; the `Estimated water index` remains available as a separate cumulative sensor.
 - **Automatic rebasing** — when SAUR publishes a new physical meter reading, it becomes the new baseline automatically.
 - **Historical reconstruction** — daily entries from each required month are accumulated after the physical reading date.
+- **Primary endpoint retry** — transient failures of the physical meter index endpoint (`last`), including HTTP 401/403 after token refresh, HTTP 5xx and network errors, retry after 2, 5 and then every 10 minutes. The previous snapshot and polling timestamp are retained, but Home Assistant correctly marks the failed update and may show entities as unavailable.
 - **Transient-server retry** — monthly HTTP 500 responses are retried once after 2 seconds; persistent failures preserve the previous estimate and back off at 2, 5 and then 10 minutes.
-- **Startup logging grace period** — for the first 5 minutes after coordinator initialization, transient monthly API errors are logged at `DEBUG` instead of `WARNING`; retries remain active and recovery is reported at `INFO`. Persistent estimated-index failures after the grace period generate a warning.
+- **Startup logging grace period** — transient primary, estimated-index and Recorder retry messages start at `DEBUG` during the first 5 minutes after coordinator initialization. With a previous snapshot available, a primary outage produces one `WARNING` after the grace period, subsequent retries at `DEBUG`, one `ERROR` if it persists for at least one hour, and a native `INFO` recovery message. Initial setup without a valid snapshot retains Home Assistant's normal setup retry and logging.
 - **Recorder history retry** — transient historical fetch failures use an independent 2/5/10-minute backoff, with a five-minute startup logging grace period, one warning per outage, debug retries and an informational recovery message. Existing historical statistics remain intact while retrieval is postponed.
 - **Last-value preservation** — a temporary historical-month failure keeps the last valid estimated index instead of replacing it with an incomplete value.
-- **Re-authentication flow** — credentials can be updated without removing the integration.
+- **Re-authentication flow** — credentials can be updated without removing the integration. A data endpoint rejecting a freshly obtained token is treated as transient, not as evidence of invalid credentials. See [token persistence and refresh](docs/token-persistance.md).
 - **Repair Issues** — Home Assistant warns when the latest published daily consumption becomes stale.
 - **Options flow** — polling interval and stale-data threshold can be configured at runtime.
 - **Multi-account** — multiple SAUR subscriptions can be configured.
@@ -113,7 +114,7 @@ If SAURon does not appear in the HACS catalog yet, you can add it manually as a 
 | Polling interval | 4 h | How often SAURon refreshes the SAUR API |
 | Stale data threshold | 72 h | Age of the latest published daily consumption at which Home Assistant raises a Repair Issue |
 
-SAUR generally publishes consumption data once per day, sometimes with a delay and potentially later after a weekend. A 72-hour default stale threshold avoids treating ordinary publication delays as an integration failure. Existing user-configured thresholds are preserved. Temporary HTTP 5xx failures affecting estimated-index reconstruction use a separate short retry sequence of 2, 5 and 10 minutes.
+SAUR generally publishes consumption data once per day, sometimes with a delay and potentially later after a weekend. A 72-hour default stale threshold avoids treating ordinary publication delays as an integration failure. Existing user-configured thresholds are preserved. Transient primary endpoint, estimated-index and Recorder failures use short retry sequences of 2, 5 and 10 minutes, repeating at 10 minutes. While the mandatory endpoint is unavailable, its backoff takes precedence; secondary retry state is preserved and processing resumes when the primary endpoint recovers.
 
 ---
 
@@ -273,7 +274,10 @@ The **Data age** diagnostic is calculated from that daily-consumption date and i
 **Cannot connect**
 
 - The SAUR API may be temporarily unavailable.
-- Check the Home Assistant logs and retry later.
+- Check the Home Assistant logs. Transient primary polling failures retry automatically after 2, 5 and then every 10 minutes.
+- A `WARNING` about HTTP 401/403 after successful token refresh is not a request to re-enter credentials. Only follow the Home Assistant reauthentication flow when it is actually requested.
+- During a primary outage, entities may be unavailable even though the last valid snapshot is retained in memory. The last successful polling timestamp is not advanced by a failed request.
+- Recovery is reported at `INFO`; a primary outage lasting at least one hour is escalated once at `ERROR` when a previous snapshot exists.
 
 **Estimated water index does not advance**
 
@@ -295,7 +299,7 @@ The **Data age** diagnostic is calculated from that daily-consumption date and i
 - The estimated cumulative index is reconstructed exclusively from daily `Day` entries returned by the monthly consumption endpoint.
 - Entries are included only when their date is strictly later than the latest physical reading date.
 - Malformed values outside the reconstruction date range are ignored; malformed required in-range data prevents publishing a newly calculated estimate.
-- HTTP 5xx responses from SAUR data endpoints are treated as transient server failures; HTTP 4xx handling remains separate.
+- HTTP 5xx responses from SAUR data endpoints and transient authentication network failures are retried; a data-endpoint HTTP 401/403 triggers token refresh and one request retry. Rejection of the fresh token is transient, whereas confirmed authentication failure still requires reauthentication.
 - A new physical reading automatically rebases the reconstruction.
 - Credentials remain stored in the Home Assistant config entry and are not sent to third parties by this integration.
 

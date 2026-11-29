@@ -2,15 +2,24 @@
 
 ## Current implementation
 
-Implemented in SAURon. This section describes the implementation reviewed against v1.0.7; the original Plan A v2 design is retained below for historical context only.
+Implemented in SAURon. This section describes the implementation reviewed against v1.0.8; the original Plan A v2 design is retained below for historical context only.
 
 - `TokenCache` stores the bearer token, absolute expiry, client ID and default section ID. The cache is persisted in the Home Assistant config entry under `_token_cache` and restored when valid and outside the refresh margin.
 - The client checks expiry before requests, using a 300-second refresh margin. Missing or non-convertible top-level `expires_in` values fall back to 3600 seconds.
 - `_ensure_token()` uses a double-checked `asyncio.Lock` to avoid concurrent expiry-driven authentication. Forced authentication after a data-endpoint 401/403 in `_get()` does not use this lock.
 - A data-endpoint 401/403 triggers authentication and one retry. If authentication succeeds but the endpoint rejects the fresh token, the client retains that token and raises `SauronTransientError`, rather than requesting reauthentication.
-- The authentication endpoint itself returning 401/403, or an authentication response without an access token, raises `SauronAuthError`. GET network failures and HTTP 5xx responses raise `SauronTransientError`; API errors during forced authentication are also converted to transient errors.
+- The authentication endpoint itself returning 401/403, or an authentication response without an access token, raises `SauronAuthError`. GET network failures and HTTP 5xx responses raise `SauronTransientError`; API errors during forced authentication are also converted to transient errors. Since v1.0.8, network failures during initial token acquisition or forced refresh, and HTTP 5xx during initial token acquisition, are explicitly classified as transient.
+- Rejection of a freshly authenticated token is logged at `DEBUG` by the API client. The exception includes the endpoint and HTTP status so the coordinator can report the incident without a duplicate warning.
 - Token-cache-only config-entry writes do not trigger reloads: the update listener compares an options snapshot.
 - Authentication response keys and `expires_in` are logged at DEBUG level, without logging the bearer token. Persisted tokens and credentials must be treated as sensitive.
+
+### Primary polling recovery (v1.0.8)
+
+When `last` raises `SauronTransientError`, the coordinator retries after 2 minutes, then 5 minutes, then every 10 minutes. During an ongoing primary outage, its retry interval takes precedence over estimated-index and Recorder retries, whose state is retained. The last valid snapshot and its polling timestamp are not overwritten. The failure still propagates as `UpdateFailed`, preserving Home Assistant's native availability handling; entities may be temporarily unavailable.
+
+With a previous snapshot available, the coordinator uses a five-minute startup logging grace period, one warning per outage, debug-level subsequent attempts and one error escalation after at least one hour. A narrowly scoped log filter suppresses the native duplicate error for the already-reported transient primary failure only. Full recovery is logged by Home Assistant at `INFO`. Without a valid snapshot at setup, Home Assistant retains its normal setup retry and error handling. Confirmed authentication failures continue to trigger reauthentication.
+
+The regression suite exercises retry progression, snapshot preservation, logging and recovery using a lightweight Home Assistant coordinator stub, not a live Home Assistant instance.
 
 ### Source of truth
 
