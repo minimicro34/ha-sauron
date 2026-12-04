@@ -1,0 +1,111 @@
+name: "Bug report"
+description: "Report a bug, regression or unexpected behavior."
+title: "[Bug]: "
+labels:
+  - "bug"
+body:
+  - type: "markdown"
+    attributes:
+      value: "Check existing issues before submitting. Review and redact all logs, diagnostics and screenshots. Never share account emails, passwords, tokens, cookies, subscription IDs, meter serial numbers, addresses or identifiable bills. Do not report sensitive security details publicly; contact the maintainer privately."
+  - type: "input"
+    id: "ha_version"
+    attributes:
+      label: "Home Assistant version"
+    validations:
+      required: true
+  - type: "input"
+    id: "integration_version"
+    attributes:
+      label: "Integration version"
+    validations:
+      required: true
+  - type: "input"
+    id: "model"
+    attributes:
+      label: "Meter model / manufacturer (if known)"
+    validations:
+      required: false
+  - type: "input"
+    id: "firmware"
+    attributes:
+      label: "Remote reading technology (if known)"
+    validations:
+      required: false
+  - type: "dropdown"
+    id: "area"
+    attributes:
+      label: "Affected area"
+      options:
+        - "Setup / authentication"
+        - "SAUR API / polling"
+        - "Physical meter reading"
+        - "Estimated index / rebasing"
+        - "Daily or period consumption"
+        - "Recorder / Energy Dashboard"
+        - "Historical preview / import / repair"
+        - "Stale data / Repair Issues"
+        - "Lovelace card"
+        - "Other / Not sure"
+    validations:
+      required: true
+  - type: "input"
+    id: "last_working"
+    attributes:
+      label: "Last working integration version"
+      description: "If this is a regression."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "problem"
+    attributes:
+      label: "Describe the bug"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "steps"
+    attributes:
+      label: "Steps to reproduce"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "expected"
+    attributes:
+      label: "Expected behavior"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Technical context"
+      description: "For data issues, provide affected dates, units, physical reading date, expected and actual values and whether the SAUR portal shows the same data. Identify the dated statistic or estimated index if relevant. Do not run write or repair actions solely to reproduce."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "diagnostics"
+    attributes:
+      label: "Relevant diagnostic sensor values"
+      description: "Provide only relevant anonymized sensor values and dates; do not include meter serial numbers or account identifiers."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "logs"
+    attributes:
+      label: "Relevant logs"
+      description: "Paste relevant redacted Home Assistant logs."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "additional"
+    attributes:
+      label: "Additional information / screenshots"
+    validations:
+      required: false
+  - type: "checkboxes"
+    id: "confirmation"
+    attributes:
+      label: "Before submitting"
+      options:
+        - label: "I have checked existing issues."
+          required: true
+        - label: "I have removed sensitive information from everything I am sharing."
+          required: true
