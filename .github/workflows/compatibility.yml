@@ -138,7 +138,7 @@ jobs:
           HA_VERSION: ${{ matrix.ha }}
           PLUGIN_VERSION: ${{ matrix.plugin }}
         run: |
-          python -m pip install -e . -r compatibility_tests/requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
+          python -m pip install -r compatibility_tests/requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
           python -m pip check
           python - <<'PY'
           import os
