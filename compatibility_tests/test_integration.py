@@ -28,4 +28,11 @@ async def test_real_home_assistant_types(hass: HomeAssistant) -> None:
     assert issubclass(SauronSensor, SensorEntity)
     assert METER_SENSORS
     assert SensorEntityDescription.__module__.startswith("homeassistant.")
-    assert all(isinstance(sensor, SensorEntityDescription) for sensor in METER_SENSORS)
+    for sensor in METER_SENSORS:
+        assert isinstance(sensor, SensorEntityDescription), (
+            type(sensor),
+            type(sensor).__module__,
+            SensorEntityDescription,
+            type(sensor).__mro__,
+            SensorEntityDescription.__mro__,
+        )
