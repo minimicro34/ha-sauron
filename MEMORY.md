@@ -70,3 +70,15 @@ Historical test fixtures include October 2023 dates; these do not establish the 
 ## Release continuity
 
 Run make check with at least 90% global coverage. Preserve signed releases, GPG signing and release-note conventions. Wait for all applicable pull request checks before merging.
+
+## Home Assistant compatibility baseline (2026-12-05)
+
+Normal CI: 287 tests passed, 94% coverage (minimum 90%). Separate real HA
+smoke tests: 2 passed each on HA 2026.11.3 and 2026.12.0 with the official
+pytest-homeassistant plugin and Python 3.14. Next beta NOT TESTED.
+The matrix runs Thursday 06:30 UTC, manually and on applicable PRs.
+Keep the historical mocked unit suite isolated from compatibility_tests.
+HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription;
+compare against the actual constructor result type rather than the nominal class.
+No editable installation is needed for the smoke tests. Real Recorder and
+hardware behavior are not established by this matrix.
