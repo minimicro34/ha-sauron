@@ -1,0 +1,46 @@
+# Agent instructions
+
+## Project context
+
+SAURon monitors SAUR water consumption in Home Assistant and publishes dated Recorder statistics. Read MEMORY.md, README.md, CONTRIBUTING.md and CHANGELOG.md before making changes. Preserve upstream attribution.
+
+## Development rules
+
+- Keep physical meter readings, estimated indexes and dated consumption statistics independent.
+- Preserve entity and statistic identities, subscription isolation and storage compatibility.
+- Never substitute zero for missing daily readings.
+- Preserve calendar boundaries, timezone handling, correction overlap and cumulative offsets.
+- Preserve authentication recovery, monthly caching and independent retry schedules.
+- Keep translations synchronized and asynchronous operations non-blocking.
+- Never publish credentials, tokens, cookies, account identifiers or private consumption records.
+
+## Recorder safety
+
+- Normal automatic publication and exceptional historical maintenance are distinct.
+- Never execute a real historical import or baseline repair without explicit maintainer authorization and a full Home Assistant backup.
+- Use read-only preview and coverage checks before proposing a write.
+- Preserve contiguous-date checks, Recorder preflight, explicit confirmation and persistent pending markers.
+- A queued write is not proof of completion. Never repeat a queued import or adjustment blindly.
+- Verify actual Recorder rows using the read-only verification action before resuming publication.
+- Test partial writes, interruptions, duplicate verification, restart persistence and subsequent publication.
+- Never configure both the estimated index and dated statistic as independent water sources for the same meter.
+
+## Frontend
+
+The bundled card lives in custom_components/sauron/www/sauron-card.js. Preserve entry-scoped discovery and Recorder-backed charts. Do not reconstruct historical daily consumption from the latest sensor state.
+
+## Validation
+
+Use an isolated environment with Python 3.14 and Node.js 24, following CONTRIBUTING.md.
+
+Run `make check`, including strict mypy, Python tests with coverage and JavaScript regression tests. The minimum global coverage is 90%.
+
+Distinguish mocked Recorder tests from real database validation. Never claim field validation without evidence.
+
+## GitHub and releases
+
+Use dedicated branches and focused pull requests. Wait for all applicable CI, Hassfest and HACS checks before squash merging. Preserve automatic branch deletion, the existing signed release workflow, GPG signing and release-note conventions. Do not publish releases or change repository settings without maintainer approval.
+
+## Knowledge maintenance
+
+Record verified decisions and open investigations in MEMORY.md. Avoid duplicating existing documentation.
