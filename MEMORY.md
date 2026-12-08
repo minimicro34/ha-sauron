@@ -74,7 +74,7 @@ Run make check with at least 90% global coverage. Preserve signed releases, GPG 
 ## Home Assistant compatibility
 
 Use the official `pytest-homeassistant` plugin with Python 3.14.
-Keep the historical mocked unit suite isolated from compatibility_tests.
+Keep the historical mocked unit suite isolated from compatibility_tests in separate Python processes. The compatibility matrix runs both suites against the exact selected HA version, combines JUnit counts and coverage, and requires both suites to pass. Disable automatic pytest plugin loading for the unit suite, explicitly loading pytest-asyncio and pytest-cov; keep the real HA plugin active for smoke tests.
 HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription;
 compare against the actual constructor result type rather than the nominal class.
 No editable installation is needed for the smoke tests. Real Recorder and
@@ -84,6 +84,6 @@ hardware behavior are not established by this matrix.
 
 Daily compatibility discovery runs at 06:30 UTC for Stable, Previous, Beta and Baseline, without special treatment on Thursdays. Scheduled tests are conditional on available matching environments and previous successful tests for the current commit. Manual and applicable PR runs remain supported.
 
-The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history on the dedicated branch records tested commits, HA/plugin versions, statuses and available JUnit counts. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. Compatibility reports include non-blocking Python line coverage of the integration from the isolated smoke-test suite only (not comparable to normal CI coverage). Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative. Consult the corresponding CI runs for current results and coverage; do not duplicate changing figures here.
+The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history on the dedicated branch records tested commits, HA/plugin versions, statuses and available JUnit counts. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. Compatibility reports include non-blocking Python line coverage of the integration from the classical unit suite plus isolated real-HA smoke tests, executed in separate Python processes with combined coverage and the normal CI coverage exclusions. Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative. Consult the corresponding CI runs for current results and coverage; do not duplicate changing figures here.
 
 Maintain this file manually for technical decisions, implementation constraints and hardware validation. Monitoring remains read-only.
