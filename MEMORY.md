@@ -82,3 +82,7 @@ HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription;
 compare against the actual constructor result type rather than the nominal class.
 No editable installation is needed for the smoke tests. Real Recorder and
 hardware behavior are not established by this matrix.
+
+## Automated compatibility reporting
+
+Daily compatibility discovery runs at 06:30 UTC, with a full matrix every Thursday and conditional testing on other days. The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history is published on a dedicated branch after scheduled or manual default-branch runs. It records tested commit, HA/plugin versions, status and available JUnit counts; previous results are retained. Coverage remains in normal CI, not the compatibility matrix. Historical compatibility figures in this memory are snapshots, not live results. Keep this file for technical decisions and hardware validation. Monitoring remains read-only.
