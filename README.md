@@ -7,7 +7,8 @@
 [![GitHub Release](https://img.shields.io/github/v/release/minimicro34/ha-sauron)](https://github.com/minimicro34/ha-sauron/releases)
 [![Validate](https://github.com/minimicro34/ha-sauron/actions/workflows/validate.yml/badge.svg)](https://github.com/minimicro34/ha-sauron/actions/workflows/validate.yml)
 [![HACS](https://img.shields.io/badge/HACS-Default-blue.svg)](https://hacs.xyz/)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Compatibility report](https://img.shields.io/badge/Compatibility-Report-41BDF5.svg)](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-☕-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/minimicro34)
 [![License](https://img.shields.io/github/license/minimicro34/ha-sauron)](LICENSE)
 
@@ -24,6 +25,10 @@ It retrieves the consumption data exposed by the SAUR customer API and provides 
 ## Development validation
 
 Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 installed. This runs compilation, Ruff formatting and lint, Mypy, Python tests with coverage and the JavaScript card tests. Run `make test-js` to validate the card separately.
+
+### Home Assistant compatibility testing
+
+The supported Home Assistant minimum is **2026.11.0**, validated by the fixed Minimum channel. Older versions may still work but are outside the current tested support policy. Automated compatibility checks run daily against available Home Assistant environments. See the [Home Assistant compatibility report](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for tested commits, versions, results, test counts and coverage. Automated results do not replace real-hardware validation.
 
 ## Features
 
@@ -72,7 +77,7 @@ Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 i
 
 ## Requirements
 
-- Home Assistant **2024.12.0** or later
+- Home Assistant 2026.11.0 or newer (supported minimum)
 - A [SAUR customer portal](https://mon-espace.saurclient.fr) account (email + password)
 - A meter with consumption data available through the SAUR customer service
 
