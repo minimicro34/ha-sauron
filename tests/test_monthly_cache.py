@@ -1,6 +1,5 @@
 """Regression tests for stable-month SAUR response caching."""
 
-import sys
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -112,11 +111,7 @@ async def test_invalid_saved_cache_ignored(saved, monkeypatch):
     coordinator.config_entry = SimpleNamespace(entry_id="test", data={"subscription_id": "SUB001"})
     coordinator._client.async_get_delivery_points = AsyncMock(return_value=[])
     store = SimpleNamespace(async_load=AsyncMock(return_value=saved))
-    monkeypatch.setitem(
-        sys.modules,
-        "homeassistant.helpers.storage",
-        SimpleNamespace(Store=lambda *args: store),
-    )
+    monkeypatch.setattr("homeassistant.helpers.storage.Store", lambda *args: store)
     await coordinator.async_setup()
     assert coordinator._monthly_cache == {}
     store.async_load.assert_awaited_once()

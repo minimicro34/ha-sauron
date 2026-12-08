@@ -313,7 +313,7 @@ The project includes a `Makefile` so the Python quality checks can be run locall
 
 ```bash
 python -m pip install --upgrade pip
-python -m pip install -e . -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 make check
 ```
 

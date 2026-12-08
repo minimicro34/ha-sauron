@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import sys
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -35,11 +34,8 @@ class Resources:
 
 
 @pytest.fixture
-def ha(monkeypatch):
-    """Provide minimal HTTP module and Home Assistant registry stubs."""
-    http_module = ModuleType("homeassistant.components.http")
-    http_module.StaticPathConfig = lambda url, path, cache: (url, path, cache)
-    monkeypatch.setitem(sys.modules, "homeassistant.components.http", http_module)
+def ha():
+    """Provide mocked HTTP registration and Lovelace resource storage."""
     resources = Resources()
     hass = SimpleNamespace(
         data={"lovelace": SimpleNamespace(resource_mode="storage", resources=resources)},

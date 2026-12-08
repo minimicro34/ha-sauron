@@ -17,10 +17,10 @@ cd ha-sauron
 python3 -m venv .venv-sauron
 source .venv-sauron/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e . -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 ```
 
-The project CI currently runs on Python 3.14 and Node.js 24. Install both before running the full validation. Use an isolated virtual environment for local tests so a globally installed Home Assistant does not interfere with Recorder mocks. The editable install supplies runtime dependencies (including Voluptuous), while `requirements-dev.txt` lists development tools and direct test imports.
+The project CI currently runs on Python 3.14 and Node.js 24. Install both before running the full validation. Use an isolated virtual environment with matching Home Assistant and pytest-homeassistant versions. Run the tests from the repository root without an editable install: setuptools' synthetic namespace path can break Home Assistant's custom integration discovery. `requirements-dev.txt` supplies both development and runtime dependencies.
 
 ---
 
