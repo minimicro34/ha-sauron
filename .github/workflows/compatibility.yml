@@ -213,7 +213,8 @@ jobs:
           HA_VERSION: ${{ matrix.ha }}
           PLUGIN_VERSION: ${{ matrix.plugin }}
         run: |
-          python -m pip install -r compatibility_tests/requirements.txt pytest-cov pytest-asyncio "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
+          grep -vE '^homeassistant==|^pytest-homeassistant' requirements-dev.txt > /tmp/sauron-compat-requirements.txt
+          python -m pip install -r /tmp/sauron-compat-requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
           python -m pip check
           python - <<'PY'
           import os
@@ -232,29 +233,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          # Keep mocked unit tests and real-HA smoke tests in separate processes.
-          # Both use the exact HA version installed above and the same coverage scope.
-          set +e
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -p pytest_asyncio.plugin -p pytest_cov.plugin tests -ra -W default::DeprecationWarning --junitxml=unit.xml --cov=custom_components/sauron --cov-report= --cov-fail-under=0 2>&1 | tee compatibility.log
-          unit_status=${PIPESTATUS[0]}
-          python -m pytest -c compatibility_tests/pytest.ini --confcutdir=compatibility_tests compatibility_tests -ra -W default::DeprecationWarning --junitxml=smoke.xml --cov=custom_components/sauron --cov-append --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=0 2>&1 | tee -a compatibility.log
-          smoke_status=${PIPESTATUS[0]}
-          set -e
-          python - <<'PY'
-          import pathlib
-          import xml.etree.ElementTree as ET
-          combined = ET.Element("testsuites")
-          for name in ("unit.xml", "smoke.xml"):
-              path = pathlib.Path(name)
-              if path.exists():
-                  root = ET.parse(path).getroot()
-                  suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-                  for suite in suites:
-                      suite.set("name", name.removesuffix(".xml") + ":" + suite.get("name", "pytest"))
-                      combined.append(suite)
-          ET.ElementTree(combined).write("compatibility.xml", encoding="utf-8", xml_declaration=True)
-          PY
-          test "$unit_status" -eq 0 && test "$smoke_status" -eq 0
+          python -m pytest -ra -W default::DeprecationWarning --junitxml=compatibility.xml --cov --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=0 2>&1 | tee compatibility.log
       - name: Preserve test results
         if: always() && matrix.plugin != ''
         uses: actions/upload-artifact@v6
@@ -364,7 +343,7 @@ jobs:
               lines.append(f"| {channel} | {ha} | {plugin or '—'} | {status} | {counts} | {coverage} |")
           if not rows:
               lines.append("| — | — | — | NOT TESTED (discovery failed) | — | — |")
-          lines += ["", "Python target: 3.14. Coverage: non-blocking Python line coverage of the integration from the classical unit suite plus isolated real-HA smoke tests; normal CI coverage exclusions are retained. Compare only equivalent test suites on the same commit. Missing or unsuccessful measurements are shown as —. Normal CI coverage thresholds remain unchanged.", ""]
+          lines += ["", "Python target: 3.14. Coverage: non-blocking Python line coverage of the integration from the same Python suite as normal CI; normal CI coverage exclusions are retained. Compare only equivalent test suites on the same commit. Missing or unsuccessful measurements are shown as —. Normal CI coverage thresholds remain unchanged.", ""]
           try:
               api(f"/git/ref/heads/{branch}")
           except urllib.error.HTTPError as err:

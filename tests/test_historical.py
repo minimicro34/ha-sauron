@@ -1,13 +1,14 @@
 """Read-only historical backfill preparation tests."""
 
-import sys
-import types
 from datetime import UTC, date, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.components import recorder
+from homeassistant.components.recorder import statistics as recorder_statistics
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.sauron import (
     _async_preview_historical,
@@ -126,14 +127,6 @@ def test_non_mapping_payload_is_rejected():
 @pytest.mark.asyncio
 async def test_service_preview_read_only(monkeypatch, fake_entry):
     """Preview must report coverage and leave existing config data untouched."""
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-
     fake_entry.data["subscription_id"] = "SUB001"
     client = AsyncMock()
     client.async_get_monthly.return_value = _payload(("2023-10-20", 0.1), ("2023-10-21", 0))
@@ -170,14 +163,6 @@ async def test_service_preview_read_only(monkeypatch, fake_entry):
     ],
 )
 async def test_service_rejects_invalid_dates(monkeypatch, fake_entry, start, end):
-
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = AsyncMock()
@@ -198,16 +183,6 @@ async def test_service_rejects_invalid_dates(monkeypatch, fake_entry, start, end
 
 @pytest.mark.asyncio
 async def test_service_rejects_unknown_entry(monkeypatch):
-    import sys
-    import types
-
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     with pytest.raises(HomeAssistantError, match="Unknown"):
         await _async_preview_historical(
             SimpleNamespace(data={DOMAIN: {}}),
@@ -260,13 +235,6 @@ def test_coverage_monthly_summary_and_ledger_overlap():
 
 @pytest.mark.asyncio
 async def test_coverage_action_fetches_two_months_without_mutation(monkeypatch, fake_entry):
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     client = AsyncMock()
     client.async_get_monthly.side_effect = [
         _payload(("2023-10-31", 0.1)),
@@ -304,13 +272,6 @@ async def test_coverage_action_fetches_two_months_without_mutation(monkeypatch, 
     ],
 )
 async def test_coverage_action_rejects_invalid_range(monkeypatch, fake_entry, start, end):
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = AsyncMock()
@@ -392,13 +353,6 @@ async def test_import_rejects_missing_confirmation(monkeypatch, fake_entry):
     """An unconfirmed action must never fetch or enqueue Recorder writes."""
     from custom_components.sauron import _async_import_historical
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = AsyncMock()
@@ -453,23 +407,8 @@ async def test_manual_import_queues_only_after_recorder_preflight(monkeypatch, f
     from custom_components.sauron import _async_import_historical
     from custom_components.sauron.statistics import build_ledger_statistics
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-
-    recorder_models = types.ModuleType("homeassistant.components.recorder.models.statistics")
-    recorder_models.StatisticMeanType = SimpleNamespace(NONE="none")
-    monkeypatch.setitem(
-        sys.modules, "homeassistant.components.recorder.models.statistics", recorder_models
-    )
-    recorder_stats = types.ModuleType("homeassistant.components.recorder.statistics")
-    recorder_stats.async_add_external_statistics = Mock()
-    recorder_stats.statistics_during_period = Mock()
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", recorder_stats)
+    monkeypatch.setattr(recorder_statistics, "async_add_external_statistics", Mock())
+    monkeypatch.setattr(recorder_statistics, "statistics_during_period", Mock())
 
     fake_entry.data["subscription_id"] = "SUB001"
     fake_entry.data["_dated_statistics_daily_ledger"] = {"2026-05-29": 0.2}
@@ -489,12 +428,12 @@ async def test_manual_import_queues_only_after_recorder_preflight(monkeypatch, f
     async def executor_job(func):
         return func()
 
-    recorder_module = types.ModuleType("homeassistant.components.recorder")
-    recorder_module.get_instance = lambda _hass: SimpleNamespace(
-        async_add_executor_job=executor_job
+    monkeypatch.setattr(
+        recorder,
+        "get_instance",
+        lambda _hass: SimpleNamespace(async_add_executor_job=executor_job),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
-    recorder_stats.statistics_during_period.return_value = {
+    recorder_statistics.statistics_during_period.return_value = {
         f"sauron:daily_water_{fake_entry.entry_id.lower()}": recorded
     }
     update_entry = Mock()
@@ -515,12 +454,12 @@ async def test_manual_import_queues_only_after_recorder_preflight(monkeypatch, f
     if tamper:
         with pytest.raises(HomeAssistantError, match="Recorder sum"):
             await _async_import_historical(hass, call)
-        recorder_stats.async_add_external_statistics.assert_not_called()
+        recorder_statistics.async_add_external_statistics.assert_not_called()
         update_entry.assert_not_called()
     else:
         result = await _async_import_historical(hass, call)
         assert result["status"] == "queued"
-        queued = recorder_stats.async_add_external_statistics.call_args.args[2]
+        queued = recorder_statistics.async_add_external_statistics.call_args.args[2]
         assert [row["sum"] for row in queued] == [0.1, 0.5, 0.7]
         assert [row["state"] for row in queued] == [0.1, 0.4, 0.2]
         marker = update_entry.call_args.kwargs["data"]["_historical_baseline_repair"]
@@ -550,20 +489,8 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
     from custom_components.sauron import _async_import_historical
     from custom_components.sauron.statistics import build_ledger_statistics
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-    models = types.ModuleType("homeassistant.components.recorder.models.statistics")
-    models.StatisticMeanType = SimpleNamespace(NONE="none")
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.models.statistics", models)
-    stats = types.ModuleType("homeassistant.components.recorder.statistics")
-    stats.async_add_external_statistics = Mock()
-    stats.statistics_during_period = Mock()
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", stats)
+    monkeypatch.setattr(recorder_statistics, "async_add_external_statistics", Mock())
+    monkeypatch.setattr(recorder_statistics, "statistics_during_period", Mock())
     fake_entry.data["subscription_id"] = "SUB001"
     ledger = {"2026-05-29": 0.2}
     fake_entry.data["_dated_statistics_daily_ledger"] = ledger
@@ -580,12 +507,12 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
         recorded = []
     if case == "already_imported":
         recorded.insert(0, {**recorded[0], "start": recorded[0]["start"] - 86400})
-    recorder_module = types.ModuleType("homeassistant.components.recorder")
-    recorder_module.get_instance = lambda _hass: SimpleNamespace(
-        async_add_executor_job=executor_job
+    monkeypatch.setattr(
+        recorder,
+        "get_instance",
+        lambda _hass: SimpleNamespace(async_add_executor_job=executor_job),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
-    stats.statistics_during_period.return_value = {statistic_id: recorded}
+    recorder_statistics.statistics_during_period.return_value = {statistic_id: recorded}
     update_entry = Mock()
 
     async def executor_job(func):
@@ -629,7 +556,7 @@ async def test_import_fail_closed_paths(monkeypatch, fake_entry, case, expected)
 
     with pytest.raises(HomeAssistantError, match=expected):
         await _async_import_historical(hass, SimpleNamespace(data=call))
-    stats.async_add_external_statistics.assert_not_called()
+    recorder_statistics.async_add_external_statistics.assert_not_called()
     update_entry.assert_not_called()
 
 
@@ -689,13 +616,6 @@ def test_preview_rejects_malformed_day(reading):
     ],
 )
 async def test_read_only_services_fail_closed(monkeypatch, fake_entry, action, case, expected):
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     coordinator._client = AsyncMock()
@@ -771,14 +691,6 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
     from custom_components.sauron import _async_repair_historical_baseline
     from custom_components.sauron.statistics import build_ledger_statistics
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-
     historical = build_ledger_statistics(
         {"2026-05-27": 0.4, "2026-05-28": 0.6}, ZoneInfo("Europe/Paris")
     )
@@ -804,17 +716,19 @@ async def test_repair_baseline_preview_and_queue(monkeypatch, fake_entry, confir
         return func()
 
     adjust = Mock()
-    recorder_module = types.ModuleType("homeassistant.components.recorder")
-    recorder_module.get_instance = lambda _hass: SimpleNamespace(
-        async_add_executor_job=executor_job,
-        async_adjust_statistics=adjust,
+    monkeypatch.setattr(
+        recorder,
+        "get_instance",
+        lambda _hass: SimpleNamespace(
+            async_add_executor_job=executor_job,
+            async_adjust_statistics=adjust,
+        ),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
-    stats = types.ModuleType("homeassistant.components.recorder.statistics")
-    stats.statistics_during_period = Mock(
-        return_value={f"sauron:daily_water_{fake_entry.entry_id.lower()}": rows}
+    monkeypatch.setattr(
+        recorder_statistics,
+        "statistics_during_period",
+        Mock(return_value={f"sauron:daily_water_{fake_entry.entry_id.lower()}": rows}),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", stats)
     update_entry = Mock()
     hass = SimpleNamespace(
         data={DOMAIN: {fake_entry.entry_id: coordinator}},
@@ -884,14 +798,6 @@ async def test_positive_import_verification_waits_for_recorder(monkeypatch, fake
     from custom_components.sauron import _async_repair_historical_baseline
     from custom_components.sauron.statistics import build_ledger_statistics
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-
     history = build_ledger_statistics(
         {"2026-05-27": 0.4, "2026-05-28": 0.6}, ZoneInfo("Europe/Paris")
     )
@@ -947,17 +853,19 @@ async def test_positive_import_verification_waits_for_recorder(monkeypatch, fake
         return func()
 
     adjust = Mock()
-    recorder_module = types.ModuleType("homeassistant.components.recorder")
-    recorder_module.get_instance = lambda _hass: SimpleNamespace(
-        async_add_executor_job=executor_job,
-        async_adjust_statistics=adjust,
+    monkeypatch.setattr(
+        recorder,
+        "get_instance",
+        lambda _hass: SimpleNamespace(
+            async_add_executor_job=executor_job,
+            async_adjust_statistics=adjust,
+        ),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
-    stats = types.ModuleType("homeassistant.components.recorder.statistics")
-    stats.statistics_during_period = Mock(
-        return_value={f"sauron:daily_water_{fake_entry.entry_id.lower()}": rows}
+    monkeypatch.setattr(
+        recorder_statistics,
+        "statistics_during_period",
+        Mock(return_value={f"sauron:daily_water_{fake_entry.entry_id.lower()}": rows}),
     )
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", stats)
     update_entry = Mock()
     hass = SimpleNamespace(
         data={DOMAIN: {fake_entry.entry_id: coordinator}},
@@ -1017,18 +925,9 @@ async def test_repair_rejects_invalid_persisted_state_before_recorder(
 
     from custom_components.sauron import _async_repair_historical_baseline
 
-    errors = types.ModuleType("homeassistant.exceptions")
-
-    class HomeAssistantError(Exception):
-        pass
-
-    errors.HomeAssistantError = HomeAssistantError
-    monkeypatch.setitem(sys.modules, "homeassistant.exceptions", errors)
-    recorder_module = types.ModuleType("homeassistant.components.recorder")
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder_module)
-    stats_module = types.ModuleType("homeassistant.components.recorder.statistics")
-    stats_module.statistics_during_period = Mock()
-    monkeypatch.setitem(sys.modules, "homeassistant.components.recorder.statistics", stats_module)
+    get_instance = Mock(side_effect=AssertionError("Recorder must not be accessed"))
+    monkeypatch.setattr(recorder, "get_instance", get_instance)
+    monkeypatch.setattr(recorder_statistics, "statistics_during_period", Mock())
     coordinator = object.__new__(SauronCoordinator)
     coordinator.config_entry = fake_entry
     fake_entry.data["_historical_import_backup"] = {
@@ -1056,6 +955,8 @@ async def test_repair_rejects_invalid_persisted_state_before_recorder(
         await _async_repair_historical_baseline(
             hass, SimpleNamespace(data={"entry_id": fake_entry.entry_id, "confirm": True})
         )
+    get_instance.assert_not_called()
+    recorder_statistics.statistics_during_period.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import sys
-import types
 from datetime import UTC, date, datetime
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,18 +13,25 @@ from custom_components.sauron.api.models import MeterInfo, MeterReading, SauronD
 
 
 @pytest.fixture(autouse=True)
-def fake_async_timezone(monkeypatch):
+def fake_async_timezone(monkeypatch, request):
     """Provide HA's async timezone resolver for isolated unit tests."""
-    util = types.ModuleType("homeassistant.util")
-    dt = types.ModuleType("homeassistant.util.dt")
+    if "hass" in request.fixturenames:
+        return
 
     async def async_get_time_zone(name):
         return ZoneInfo(name)
 
-    dt.async_get_time_zone = async_get_time_zone
-    util.dt = dt
-    monkeypatch.setitem(sys.modules, "homeassistant.util", util)
-    monkeypatch.setitem(sys.modules, "homeassistant.util.dt", dt)
+    monkeypatch.setattr("homeassistant.util.dt.async_get_time_zone", async_get_time_zone)
+
+
+@pytest.fixture
+def recorder_writer(monkeypatch):
+    """Mock only the Recorder write boundary, keeping HA modules intact."""
+    writer = MagicMock()
+    monkeypatch.setattr(
+        "homeassistant.components.recorder.statistics.async_add_external_statistics", writer
+    )
+    return writer
 
 
 @pytest.fixture

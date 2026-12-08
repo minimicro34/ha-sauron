@@ -35,6 +35,10 @@ Use an isolated environment with Python 3.14 and Node.js 24, following CONTRIBUT
 
 Run `make check`, including strict mypy, Python tests with coverage and JavaScript regression tests. The minimum global coverage is 90%.
 
+Run the same Python suite in `tests/` for normal CI, signed-release quality checks and the compatibility matrix, using matching Home Assistant and `pytest-homeassistant` versions. Install dependencies from `requirements-dev.txt` and run from the repository root without an editable installation.
+
+Keep actual Home Assistant classes and exception types intact. Never replace Home Assistant modules in `sys.modules` or reintroduce global HA stubs. Scope mocks to the individual test or fixture and patch the actual callable used by the integration. Preserve native config-flow and coordinator regression checks; use an active asyncio event loop where required. Do not remove, skip or weaken tests merely to obtain a passing CI.
+
 Distinguish mocked Recorder tests from real database validation. Never claim field validation without evidence.
 
 ## GitHub and releases
@@ -51,6 +55,6 @@ Keep the documentation roles distinct:
 - `MEMORY.md`: manually maintained technical decisions, verified observations, constraints and open investigations.
 - [`COMPATIBILITY.md`](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md): automatically generated compatibility history on the dedicated `compatibility-report` branch.
 
-Before claiming automated compatibility with a Home Assistant version, consult the report and corresponding GitHub Actions results, including the tested commit and actual test execution. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. A skipped run is not a new validation; automated tests do not establish hardware validation. Compatibility reports include non-blocking Python line coverage of the integration from the classical unit suite plus isolated real-HA smoke tests, executed in separate Python processes with combined coverage and the normal CI coverage exclusions. Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative.
+Before claiming automated compatibility with a Home Assistant version, consult the report and corresponding GitHub Actions results, including the tested commit and actual test execution. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. A skipped run is not a new validation; automated tests do not establish hardware validation. Compatibility reports include non-blocking Python line coverage of the integration from the same Python test suite as normal CI, with the normal CI coverage exclusions. Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative.
 
 Do not duplicate changing compatibility results, test counts or measured coverage in `MEMORY.md` or `AGENTS.md`. Preserve lasting technical findings and required coverage thresholds. Do not manually edit the generated compatibility report. Monitoring remains read-only.

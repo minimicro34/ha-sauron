@@ -7,6 +7,7 @@ all three endpoint try/except blocks (primary, monthly, yearly).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -24,23 +25,25 @@ from custom_components.sauron.api.models import MeterInfo, MeterReading, SauronD
 from custom_components.sauron.coordinator import SauronCoordinator
 
 
+@pytest.fixture(autouse=True)
+def mock_ha_side_effects(monkeypatch, recorder_writer):
+    """Keep actual coordinator behavior, mocking only external HA writes."""
+    monkeypatch.setattr("custom_components.sauron.coordinator.async_create_issue", MagicMock())
+    monkeypatch.setattr("custom_components.sauron.coordinator.async_delete_issue", MagicMock())
+
+
 def _make_coordinator(client: Any) -> SauronCoordinator:
-    """Build a SauronCoordinator wired to a fake client and a stub entry."""
+    """Build the real HA coordinator with a mock entry and API client."""
     entry = MagicMock()
     entry.entry_id = "entry_1"
     entry.data = {"subscription_id": "SUB001"}
     entry.options = {}
     hass = MagicMock()
-    coordinator = SauronCoordinator(hass, client, entry)
-    # The real DataUpdateCoordinator sets these attributes. The lightweight
-    # test stub used here does not, so wire them explicitly.
-    coordinator.config_entry = entry
-    coordinator.hass = hass
-    coordinator.data = None
-    # Stubbed HA does not own or await background tasks; close the coroutine
-    # to avoid leaked-coroutine warnings in synchronous coordinator tests.
-    hass.async_create_background_task.side_effect = lambda coro, name: coro.close()
-    return coordinator
+    hass.loop = asyncio.get_running_loop()
+    hass.is_running = True
+    hass.is_stopping = False
+    hass.config.time_zone = "Europe/Paris"
+    return SauronCoordinator(hass, client, entry)
 
 
 def _ok_index_payload() -> dict[str, Any]:
@@ -123,7 +126,7 @@ class TestExceptionMappingYearlyEnrichment:
 class TestEstimatedIndexBackoff:
     """Transient monthly failures shorten polling without losing the last estimate."""
 
-    def test_backoff_progression_and_previous_value(self) -> None:
+    async def test_backoff_progression_and_previous_value(self) -> None:
         coordinator = _make_coordinator(AsyncMock())
         reading = MeterReading(
             subscription_id="SUB001",
@@ -150,7 +153,7 @@ class TestEstimatedIndexBackoff:
         assert coordinator._estimated_index_transient_failure("SUB001", 2026, 6, err) == 123.456
         assert coordinator.update_interval == timedelta(minutes=10)
 
-    def test_recovery_restores_normal_interval(self) -> None:
+    async def test_recovery_restores_normal_interval(self) -> None:
         coordinator = _make_coordinator(AsyncMock())
         coordinator._estimated_index_failures = 3
         coordinator.update_interval = timedelta(minutes=10)
@@ -243,7 +246,7 @@ class TestMonthlyHttp500Retry:
         assert client.async_get_monthly.await_count == 2
 
 
-def test_independent_backoff_recovery():
+async def test_independent_backoff_recovery():
     coordinator = _make_coordinator(AsyncMock())
     error = SauronTransientError("HTTP 503: unavailable")
     coordinator._estimated_index_transient_failure("SUB001", 2026, 6, error)
@@ -262,7 +265,7 @@ def test_independent_backoff_recovery():
     assert coordinator.update_interval == coordinator._normal_update_interval
 
 
-def test_recorder_startup_grace(caplog):
+async def test_recorder_startup_grace(caplog):
     coordinator = _make_coordinator(AsyncMock())
     caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
     error = SauronTransientError("HTTP 503: unavailable")
@@ -314,7 +317,7 @@ class TestPrimaryBackoff:
         assert "retrying in 2 minutes" in warnings[0].getMessage()
         assert not any(record.levelno >= logging.ERROR for record in caplog.records)
 
-    async def test_simulated_native_failure_and_recovery_without_duplicate_error(
+    async def test_native_failure_and_recovery_without_duplicate_error(
         self, mock_saur_data, caplog
     ) -> None:
         caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")
@@ -357,7 +360,7 @@ class TestPrimaryBackoff:
             == 1
         )
 
-    def test_primary_backoff_takes_precedence_over_overdue_secondary_paths(
+    async def test_primary_backoff_takes_precedence_over_overdue_secondary_paths(
         self, mock_saur_data
     ) -> None:
         coordinator = _make_coordinator(AsyncMock())
@@ -385,7 +388,7 @@ class TestPrimaryBackoff:
         coordinator._estimated_index_recovered("SUB001")
         assert coordinator.update_interval == coordinator._normal_update_interval
 
-    def test_startup_grace_escalation_and_new_incident(self, mock_saur_data, caplog) -> None:
+    async def test_startup_grace_escalation_and_new_incident(self, mock_saur_data, caplog) -> None:
         coordinator = _make_coordinator(AsyncMock())
         coordinator.data = mock_saur_data
         caplog.set_level(logging.DEBUG, logger="custom_components.sauron.coordinator")

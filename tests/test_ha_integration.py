@@ -1,6 +1,6 @@
-"""Compatibility checks using real Home Assistant, not the unit-test stubs."""
+"""Integration regression tests using real Home Assistant."""
 
-from homeassistant import config_entries
+from homeassistant import config_entries, loader
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -11,6 +11,15 @@ from custom_components.sauron.coordinator import SauronCoordinator
 
 async def test_user_flow(hass: HomeAssistant) -> None:
     """Load the real integration and display its initial configuration form."""
+    # Discover and load the actual platform explicitly. The pytest HA fixture
+    # already supplies installed dependencies; its repeated integration lookup
+    # during requirements processing can mistake a cached Integration for a Future.
+    integration = (await loader.async_get_custom_components(hass))[DOMAIN]
+    assert integration.pkg_path == f"custom_components.{DOMAIN}"
+    assert integration.config_flow
+    platform = await integration.async_get_platform("config_flow")
+    assert config_entries.HANDLERS[DOMAIN] is platform.SauronConfigFlow
+
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
