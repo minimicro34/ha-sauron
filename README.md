@@ -25,6 +25,10 @@ It retrieves the consumption data exposed by the SAUR customer API and provides 
 
 Run `make check` with Python 3.14, the Python test dependencies and Node.js 24 installed. This runs compilation, Ruff formatting and lint, Mypy, Python tests with coverage and the JavaScript card tests. Run `make test-js` to validate the card separately.
 
+### Home Assistant compatibility testing
+
+Automated compatibility checks run daily against available Home Assistant environments. See the [Home Assistant compatibility report](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for tested commits, versions, results, test counts and coverage. Automated results do not replace real-hardware validation.
+
 ## Features
 
 - **6 primary sensor entities** per meter subscription:
