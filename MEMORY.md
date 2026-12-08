@@ -1,7 +1,5 @@
 # Technical memory
 
-Baseline: SAURon 1.0.8, reviewed on 2026-12-05.
-
 ## Architecture and provenance
 
 The maintained fork starts at version 0.5.0; earlier releases originate from netnic0/ha-sauron. Preserve attribution.
