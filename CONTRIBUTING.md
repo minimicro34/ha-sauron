@@ -209,18 +209,12 @@ Thank you for helping improve SAURon.
 
 ## Home Assistant compatibility
 
-The existing unit suite uses historical HA stubs and retains its separate
-`requirements-dev.txt` environment and 90% coverage gate. For real HA smoke
-tests, create a separate Python 3.14 virtual environment and run from the root:
+Normal CI and the compatibility matrix run the same Python suite in `tests/`
+using pytest-homeassistant. The suite includes native HA config-flow and type
+regression checks as well as targeted mocks for API and Recorder behavior.
 
-```bash
-python -m pip install -r compatibility_tests/requirements.txt
-python -m pytest -c compatibility_tests/pytest.ini --confcutdir=compatibility_tests compatibility_tests
-```
-
-For a specific HA release, install matching versions of homeassistant and
-pytest-homeassistant. The independent matrix runs Thursdays at 06:30 UTC,
-manually and on applicable pull requests, testing previous and current stable
-and next beta when available. NOT TESTED is not a pass. These smoke tests
-exercise the initial config flow and real HA sensor/coordinator classes;
-they do not validate Recorder or live hardware end to end.
+Use matching homeassistant and pytest-homeassistant versions. The matrix runs
+daily at 06:30 UTC, manually and on applicable pull requests, testing Stable,
+Previous, Beta and Baseline when available. NOT TESTED is not a pass.
+Coverage is informative in the matrix; normal CI retains its 90% gate.
+Automated tests do not establish real Recorder or hardware validation.
