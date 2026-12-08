@@ -65,15 +65,9 @@ The first positive historical import has automated regression coverage but still
 
 Historical test fixtures include October 2023 dates; these do not establish the earliest date imported on a real installation. Actual available history depends on SAUR data and the subscription.
 
-## Release continuity
-
-Run make check with at least 90% global coverage. Preserve signed releases, GPG signing and release-note conventions. Wait for all applicable pull request checks before merging.
-
 ## Home Assistant compatibility
 
-Use the official `pytest-homeassistant` plugin with Python 3.14 and matching Home Assistant/plugin versions.
-
-The unified-suite migration in PR #22 replaces the separate smoke-test suite with the same `tests/` suite for normal CI, signed-release quality checks and the compatibility matrix. The migration was validated by the normal and compatibility workflows at commit `7544ebc`, without changes to the runtime integration. Consult the corresponding Actions runs and generated compatibility history for current results.
+The unified-suite migration in PR #22 replaces the separate smoke-test suite with the same `tests/` suite for normal CI, signed-release quality checks and the compatibility matrix. The migration did not change the runtime integration.
 
 - The former root `conftest.py` injected global Home Assistant stubs into `sys.modules`, which could corrupt native types and leak mocks across tests. It was removed. Use real HA classes and exceptions with narrowly scoped mocks of actual callables, especially Recorder's `get_instance`, statistics read/write functions, storage, timezone resolution and issue-registry operations. Lightweight test doubles for individual objects remain appropriate.
 - Coordinator tests use the real HA coordinator with an active event loop and mocked API/external writes. The reauthentication regression calls the actual ConfigFlow method rather than compiling an extracted AST.
@@ -83,10 +77,4 @@ The unified-suite migration in PR #22 replaces the separate smoke-test suite wit
 
 Real Recorder database and hardware behavior are not established by this matrix.
 
-## Automated compatibility reporting
-
-Daily compatibility discovery runs at 06:30 UTC for Stable, Previous, Beta, a fixed Minimum and conditional Baseline. The supported minimum is Home Assistant 2026.11.0, validated by the Minimum channel; this is a support policy, not proof that earlier versions are incompatible. Scheduled tests are conditional on available matching environments and previous successful tests for the current commit. Manual and applicable PR runs remain supported.
-
-The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history on the dedicated branch records tested commits, HA/plugin versions, statuses and available JUnit counts. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. Compatibility reports include non-blocking Python line coverage of the integration from the same Python test suite as normal CI, with the normal CI coverage exclusions. Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative. Consult the corresponding CI runs for current results and coverage; do not duplicate changing figures here.
-
-Maintain this file manually for technical decisions, implementation constraints and hardware validation. Monitoring remains read-only.
+For permanent validation, support and release rules, see AGENTS.md and CONTRIBUTING.md. Consult the generated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for automated results rather than recording changing CI metrics here.
