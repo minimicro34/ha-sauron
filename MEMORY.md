@@ -73,12 +73,17 @@ Run make check with at least 90% global coverage. Preserve signed releases, GPG 
 
 ## Home Assistant compatibility
 
-Use the official `pytest-homeassistant` plugin with Python 3.14.
-Use a single Python suite in tests/ with pytest-homeassistant. Keep targeted mocks scoped to individual tests; do not replace HA modules during tests using the real hass fixture.
-HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription;
-compare against the actual constructor result type rather than the nominal class.
-No editable installation is needed for the compatibility matrix. Real Recorder and
-hardware behavior are not established by this matrix.
+Use the official `pytest-homeassistant` plugin with Python 3.14 and matching Home Assistant/plugin versions.
+
+The unified-suite migration in PR #22 replaces the separate smoke-test suite with the same `tests/` suite for normal CI, signed-release quality checks and the compatibility matrix. The migration was validated by the normal and compatibility workflows at commit `7544ebc`, without changes to the runtime integration. Consult the corresponding Actions runs and generated compatibility history for current results.
+
+- The former root `conftest.py` injected global Home Assistant stubs into `sys.modules`, which could corrupt native types and leak mocks across tests. It was removed. Use real HA classes and exceptions with narrowly scoped mocks of actual callables, especially Recorder's `get_instance`, statistics read/write functions, storage, timezone resolution and issue-registry operations. Lightweight test doubles for individual objects remain appropriate.
+- Coordinator tests use the real HA coordinator with an active event loop and mocked API/external writes. The reauthentication regression calls the actual ConfigFlow method rather than compiling an extracted AST.
+- Editable setuptools installation introduced a synthetic namespace path that Home Assistant's custom-component discovery could not enumerate. Install dependencies from `requirements-dev.txt` without `pip install -e .`; run from the repository root with pytest's configured Python path. This applies to normal CI and signed-release quality checks as well as the compatibility matrix.
+- The initial config-flow test explicitly discovers the integration through the native loader, loads its actual config-flow platform, checks the registered handler identity, then invokes the real flow manager and asserts the initial form. This avoids the repeated dependency-resolution path that raised `Integration.add_done_callback` in the test environment. The exact underlying loader cause remains unconfirmed; this test is not a full dependency-installation or integration-setup test.
+- HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription; compare against the actual constructor result type rather than the nominal class.
+
+Real Recorder database and hardware behavior are not established by this matrix.
 
 ## Automated compatibility reporting
 

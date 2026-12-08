@@ -35,6 +35,10 @@ Use an isolated environment with Python 3.14 and Node.js 24, following CONTRIBUT
 
 Run `make check`, including strict mypy, Python tests with coverage and JavaScript regression tests. The minimum global coverage is 90%.
 
+Run the same Python suite in `tests/` for normal CI, signed-release quality checks and the compatibility matrix, using matching Home Assistant and `pytest-homeassistant` versions. Install dependencies from `requirements-dev.txt` and run from the repository root without an editable installation.
+
+Keep actual Home Assistant classes and exception types intact. Never replace Home Assistant modules in `sys.modules` or reintroduce global HA stubs. Scope mocks to the individual test or fixture and patch the actual callable used by the integration. Preserve native config-flow and coordinator regression checks; use an active asyncio event loop where required. Do not remove, skip or weaken tests merely to obtain a passing CI.
+
 Distinguish mocked Recorder tests from real database validation. Never claim field validation without evidence.
 
 ## GitHub and releases
