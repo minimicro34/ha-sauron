@@ -217,4 +217,6 @@ Use matching homeassistant and pytest-homeassistant versions. The matrix runs
 daily at 06:30 UTC, manually and on applicable pull requests, testing Stable,
 Previous, Beta and Baseline when available. NOT TESTED is not a pass.
 Coverage is informative in the matrix; normal CI retains its 90% gate.
+See the [generated compatibility report](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for tested commits,
+exact versions, statuses, test counts and coverage. SKIPPED is not a new successful validation.
 Automated tests do not establish real Recorder or hardware validation.
