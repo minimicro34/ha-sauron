@@ -6,3 +6,4 @@ aiohttp
 voluptuous>=0.15.0
 mypy
 homeassistant==2026.11.0
+pytest-homeassistant>=2026.11.0
