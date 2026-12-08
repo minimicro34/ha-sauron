@@ -15,8 +15,10 @@ from custom_components.sauron.api.models import MeterInfo, MeterReading, SauronD
 
 
 @pytest.fixture(autouse=True)
-def fake_async_timezone(monkeypatch):
+def fake_async_timezone(monkeypatch, request):
     """Provide HA's async timezone resolver for isolated unit tests."""
+    if "hass" in request.fixturenames:
+        return
     util = types.ModuleType("homeassistant.util")
     dt = types.ModuleType("homeassistant.util.dt")
 
