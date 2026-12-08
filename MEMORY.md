@@ -71,12 +71,9 @@ Historical test fixtures include October 2023 dates; these do not establish the 
 
 Run make check with at least 90% global coverage. Preserve signed releases, GPG signing and release-note conventions. Wait for all applicable pull request checks before merging.
 
-## Home Assistant compatibility baseline (2026-12-05)
+## Home Assistant compatibility
 
-Normal CI: 287 tests passed, 94% coverage (minimum 90%). Separate real HA
-smoke tests: 2 passed each on HA 2026.11.3 and 2026.12.0 with the official
-pytest-homeassistant plugin and Python 3.14. Next beta NOT TESTED.
-The matrix runs Thursday 06:30 UTC, manually and on applicable PRs.
+Use the official `pytest-homeassistant` plugin with Python 3.14.
 Keep the historical mocked unit suite isolated from compatibility_tests.
 HA FrozenOrThawed may return a generated dataclass from SensorEntityDescription;
 compare against the actual constructor result type rather than the nominal class.
@@ -85,4 +82,8 @@ hardware behavior are not established by this matrix.
 
 ## Automated compatibility reporting
 
-Daily compatibility discovery runs at 06:30 UTC, with a full matrix every Thursday and conditional testing on other days. The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history is published on a dedicated branch after scheduled or manual default-branch runs. It records tested commit, HA/plugin versions, status and available JUnit counts; previous results are retained. Coverage remains in normal CI, not the compatibility matrix. Historical compatibility figures in this memory are snapshots, not live results. Keep this file for technical decisions and hardware validation. Monitoring remains read-only.
+Daily compatibility discovery runs at 06:30 UTC for Stable, Previous, Beta and Baseline, without special treatment on Thursdays. Scheduled tests are conditional on available matching environments and previous successful tests for the current commit. Manual and applicable PR runs remain supported.
+
+The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) history on the dedicated branch records tested commits, HA/plugin versions, statuses and available JUnit counts. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. Coverage remains in normal CI, not the compatibility matrix. Consult the corresponding CI runs for current results and coverage; do not duplicate changing figures here.
+
+Maintain this file manually for technical decisions, implementation constraints and hardware validation. Monitoring remains read-only.
