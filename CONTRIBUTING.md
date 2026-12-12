@@ -213,8 +213,7 @@ Normal CI and the compatibility matrix run the same Python suite in `tests/`
 using pytest-homeassistant. The suite includes native HA config-flow and type
 regression checks as well as targeted mocks for API and Recorder behavior.
 
-Use matching homeassistant and pytest-homeassistant versions. The matrix runs
-daily at 06:30 UTC, manually and on applicable pull requests, testing Stable,
+Use matching homeassistant and pytest-homeassistant versions. The matrix runs daily according to the schedule defined in `.github/workflows/compatibility.yml`, manually and on applicable pull requests, testing Stable,
 Previous, Beta, fixed Minimum (Home Assistant 2026.11.0) and conditional Baseline when available. NOT TESTED is not a pass.
 Coverage is informative in the matrix; normal CI retains its 90% gate.
 See the [generated compatibility report](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for tested commits,
