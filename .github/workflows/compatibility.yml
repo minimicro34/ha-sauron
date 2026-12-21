@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/compatibility.yml'
       - 'requirements-dev.txt'
+      - 'custom_components/sauron/**/*.py'
+      - 'custom_components/sauron/manifest.json'
   workflow_dispatch:
   schedule:
     - cron: '43 6 * * *'
