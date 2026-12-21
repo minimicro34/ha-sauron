@@ -78,3 +78,7 @@ The unified-suite migration in PR #22 replaces the separate smoke-test suite wit
 Real Recorder database and hardware behavior are not established by this matrix.
 
 For permanent validation, support and release rules, see AGENTS.md and CONTRIBUTING.md. Consult the generated [COMPATIBILITY.md](https://github.com/minimicro34/ha-sauron/blob/compatibility-report/COMPATIBILITY.md) for automated results rather than recording changing CI metrics here.
+
+### Home Assistant Bluetooth test dependencies
+
+On 2026-12-21, SPC FlexC's unchanged integration failed in the Home Assistant test fixtures after habluetooth 10 removed `habluetooth.util.recover_adapter`. The older official pytest environments patch this symbol even for non-Bluetooth integrations. Following [SPC FlexC PR #69](https://github.com/minimicro34/ha-spc-flexc/pull/69), use `pytest-homeassistant[bluetooth]` so each matching plugin selects its own Bluetooth dependencies instead of a project-wide habluetooth pin. Home Assistant corrected the fixture in [core #199287](https://github.com/home-assistant/core/pull/199287) and moved the session-wide Bluetooth requirements into the plugin's base dependencies in [core #199302](https://github.com/home-assistant/core/pull/199302). Development requirement changes trigger the compatibility workflow on pull requests. The compatibility matrix reinstalls the exact matching plugin with the same extra after removing the normal CI version constraints. Runtime requirements, supported versions and coverage thresholds are unchanged.
