@@ -52,7 +52,7 @@ Distinguish mocked Recorder tests from real database validation. Never claim fie
 - Preserve meaningful tests and keep warnings visible. Known external dependency warnings do not by themselves invalidate passing tests; investigate new or materially worsening warnings. Do not weaken tests or suppress warnings merely to obtain a passing CI.
 - Automated compatibility, maintainer support policy and real-hardware validation are distinct. Never infer hardware validation from automated tests.
 
-For SAURon, preserve the normal CI coverage exclusions in the compatibility matrix. Normal CI installs the Home Assistant version pinned in `requirements-dev.txt`; the matrix removes the HA and pytest plugin constraints before installing the matching versions for each selected channel. Do not equate the normal CI environment with the rolling Stable channel.
+For SAURon, preserve the normal CI coverage exclusions in the compatibility matrix. Normal CI resolves Home Assistant through the official `pytest-homeassistant[bluetooth]` dependency with the supported minimum; the matrix installs the exact matching HA and plugin versions for each selected channel alongside `requirements-dev.txt`. Verify the resolved versions rather than assuming normal CI matches the rolling Stable channel.
 
 ## GitHub and releases
 

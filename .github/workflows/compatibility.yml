@@ -219,8 +219,7 @@ jobs:
           HA_VERSION: ${{ matrix.ha }}
           PLUGIN_VERSION: ${{ matrix.plugin }}
         run: |
-          grep -vE '^homeassistant==|^pytest-homeassistant' requirements-dev.txt > /tmp/sauron-compat-requirements.txt
-          python -m pip install -r /tmp/sauron-compat-requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant[bluetooth]==$PLUGIN_VERSION"
+          python -m pip install -r requirements-dev.txt "homeassistant==$HA_VERSION" "pytest-homeassistant[bluetooth]==$PLUGIN_VERSION"
           python -m pip check
           python - <<'PY'
           import os

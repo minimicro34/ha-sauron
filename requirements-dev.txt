@@ -5,7 +5,6 @@ ruff
 aiohttp
 voluptuous>=0.15.0
 mypy
-homeassistant==2026.11.0
 # The session fixtures patch Bluetooth even for non-Bluetooth integrations.
 # Use the matching plugin's own dependency pins instead of a global habluetooth pin.
 pytest-homeassistant[bluetooth]>=2026.11.0
