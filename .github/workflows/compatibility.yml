@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/compatibility.yml'
+      - 'requirements-dev.txt'
   workflow_dispatch:
   schedule:
     - cron: '43 6 * * *'
@@ -217,7 +218,7 @@ jobs:
           PLUGIN_VERSION: ${{ matrix.plugin }}
         run: |
           grep -vE '^homeassistant==|^pytest-homeassistant' requirements-dev.txt > /tmp/sauron-compat-requirements.txt
-          python -m pip install -r /tmp/sauron-compat-requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
+          python -m pip install -r /tmp/sauron-compat-requirements.txt "homeassistant==$HA_VERSION" "pytest-homeassistant[bluetooth]==$PLUGIN_VERSION"
           python -m pip check
           python - <<'PY'
           import os
