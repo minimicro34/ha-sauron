@@ -2,6 +2,19 @@
 
 Newest runs first. Skipped runs do not invalidate earlier results.
 
+## 2026-12-28T17:13:20+00:00 — [run 52344831459, attempt 1](https://github.com/minimicro34/ha-sauron/actions/runs/52344831459/attempts/1)
+
+Tested commit: `de6360bab7b0da0f3ff4ee1ca0f72b53005f69da`
+
+| Channel | HA | pytest plugin | Status | Tests | Coverage |
+|---|---|---|---|---|---|
+| stable | 2026.12.3 | 2026.12.3 | SKIPPED | — | — |
+| previous | 2026.11.3 | 2026.11.3 | SKIPPED | — | — |
+| beta | unavailable | — | NOT TESTED | — | — |
+| minimum | 2026.11.0 | 2026.11.0 | SKIPPED | — | — |
+
+Python target: 3.14. Coverage: non-blocking Python line coverage of the integration from the same Python suite as normal CI; normal CI coverage exclusions are retained. Compare only equivalent test suites on the same commit. Missing or unsuccessful measurements are shown as —. Normal CI coverage thresholds remain unchanged.
+
 ## 2026-12-27T13:56:02+00:00 — [run 52118807530, attempt 1](https://github.com/minimicro34/ha-sauron/actions/runs/52118807530/attempts/1)
 
 Tested commit: `de6360bab7b0da0f3ff4ee1ca0f72b53005f69da`
